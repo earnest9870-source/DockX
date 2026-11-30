@@ -2,6 +2,14 @@
 
 一款基于 **Electron + Vue 3 + TypeScript + Tailwind CSS** 打造的 **macOS Launchpad 风格** Windows 本地桌面工作台，将常用本地软件快捷方式与浏览器书签聚合于同一毛玻璃启动面板中。
 
+## 界面预览
+
+### 主工作台（本地工具与书签文件夹）
+![主界面预览](./docs/images/workbench-main.png)
+
+### 工作台设置（快捷键、主题与背景不透明度）
+![设置面板预览](./docs/images/workbench-settings.png)
+
 ## 核心特性
 
 - **本地软件快捷启动**：支持直接把桌面 `.lnk` 快捷方式、`.exe` 程序或本地文件夹拖拽进窗口自动收录；通过 Windows 原生 `IShellItemImageFactory` 提取 128×128 高清透明图标，支持拖拽排序、自定义分组与右键管理。
