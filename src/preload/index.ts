@@ -1,0 +1,63 @@
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { IPC_CHANNELS } from '@shared/ipc'
+import type {
+  AppItem,
+  AppSettings,
+  BookmarkNode,
+  BrowserProfileInfo,
+  IpcResult,
+  LaunchPreset,
+  PresetLaunchSummary,
+  ResolvedFileInfo,
+  WorkbenchData
+} from '@shared/types'
+
+export interface WorkbenchApi {
+  loadWorkbench: () => Promise<IpcResult<WorkbenchData>>
+  resolvePaths: (filePaths: string[]) => Promise<IpcResult<ResolvedFileInfo[]>>
+  pickLocalFiles: () => Promise<IpcResult<ResolvedFileInfo[]>>
+  saveApps: (apps: AppItem[]) => Promise<IpcResult<AppItem[]>>
+  refreshAppIcons: (appIds?: string[]) => Promise<IpcResult<AppItem[]>>
+  launchApp: (item: AppItem) => Promise<IpcResult<AppItem[]>>
+  openInFolder: (targetPath: string) => Promise<IpcResult<boolean>>
+  detectBookmarks: () => Promise<IpcResult<BrowserProfileInfo[]>>
+  syncBookmarks: (explicitPath?: string) => Promise<IpcResult<WorkbenchData>>
+  saveBookmarks: (bookmarks: BookmarkNode[]) => Promise<IpcResult<BookmarkNode[]>>
+  openUrl: (url: string) => Promise<IpcResult<boolean>>
+  savePresets: (presets: LaunchPreset[]) => Promise<IpcResult<LaunchPreset[]>>
+  launchPreset: (presetId: string) => Promise<IpcResult<PresetLaunchSummary>>
+  updateSettings: (partial: Partial<AppSettings>) => Promise<IpcResult<AppSettings>>
+  exportData: () => Promise<IpcResult<string | null>>
+  importData: () => Promise<IpcResult<WorkbenchData | null>>
+  hideWindow: () => Promise<IpcResult<boolean>>
+  minimizeWindow: () => Promise<IpcResult<boolean>>
+  toggleMaximizeWindow: () => Promise<IpcResult<boolean>>
+  quitApp: () => Promise<IpcResult<boolean>>
+  getPathForFile: (file: File) => string
+}
+
+const workbenchApi: WorkbenchApi = {
+  loadWorkbench: () => ipcRenderer.invoke(IPC_CHANNELS.WORKBENCH_LOAD),
+  resolvePaths: (filePaths) => ipcRenderer.invoke(IPC_CHANNELS.APPS_RESOLVE_PATHS, filePaths),
+  pickLocalFiles: () => ipcRenderer.invoke(IPC_CHANNELS.APPS_PICK_FILES),
+  saveApps: (apps) => ipcRenderer.invoke(IPC_CHANNELS.APPS_SAVE, apps),
+  refreshAppIcons: (appIds) => ipcRenderer.invoke(IPC_CHANNELS.APPS_REFRESH_ICONS, appIds),
+  launchApp: (item) => ipcRenderer.invoke(IPC_CHANNELS.APP_LAUNCH, item),
+  openInFolder: (targetPath) => ipcRenderer.invoke(IPC_CHANNELS.APP_OPEN_IN_FOLDER, targetPath),
+  detectBookmarks: () => ipcRenderer.invoke(IPC_CHANNELS.BOOKMARKS_DETECT),
+  syncBookmarks: (explicitPath) => ipcRenderer.invoke(IPC_CHANNELS.BOOKMARKS_SYNC, explicitPath),
+  saveBookmarks: (bookmarks) => ipcRenderer.invoke(IPC_CHANNELS.BOOKMARKS_SAVE, bookmarks),
+  openUrl: (url) => ipcRenderer.invoke(IPC_CHANNELS.URL_OPEN, url),
+  savePresets: (presets) => ipcRenderer.invoke(IPC_CHANNELS.PRESETS_SAVE, presets),
+  launchPreset: (presetId) => ipcRenderer.invoke(IPC_CHANNELS.PRESET_LAUNCH, presetId),
+  updateSettings: (partial) => ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_UPDATE, partial),
+  exportData: () => ipcRenderer.invoke(IPC_CHANNELS.DATA_EXPORT),
+  importData: () => ipcRenderer.invoke(IPC_CHANNELS.DATA_IMPORT),
+  hideWindow: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_HIDE),
+  minimizeWindow: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_MINIMIZE),
+  toggleMaximizeWindow: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_TOGGLE_MAXIMIZE),
+  quitApp: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_QUIT),
+  getPathForFile: (file) => webUtils.getPathForFile(file)
+}
+
+contextBridge.exposeInMainWorld('workbenchApi', workbenchApi)

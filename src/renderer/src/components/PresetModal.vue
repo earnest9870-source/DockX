@@ -1,0 +1,252 @@
+<script setup lang="ts">
+import { computed, reactive, watch } from 'vue'
+import { X } from 'lucide-vue-next'
+import type { AppItem, BookmarkNode, LaunchPreset } from '@shared/types'
+import { flattenBookmarkUrls } from '@/utils/favicon'
+
+const PRESET_COLORS = [
+  { label: '天蓝', value: 'from-sky-500 to-blue-600' },
+  { label: '紫罗兰', value: 'from-violet-500 to-purple-600' },
+  { label: '翡翠绿', value: 'from-emerald-500 to-teal-600' },
+  { label: '琥珀橙', value: 'from-amber-500 to-orange-600' },
+  { label: '玫瑰粉', value: 'from-rose-500 to-pink-600' }
+]
+
+const props = defineProps<{
+  open: boolean
+  editingPreset: LaunchPreset | null
+  apps: AppItem[]
+  bookmarks: BookmarkNode[]
+  isLightTheme: boolean
+}>()
+
+const emit = defineEmits<{
+  close: []
+  save: [
+    payload: {
+      id?: string
+      name: string
+      color: string
+      appIds: string[]
+      urls: string[]
+    }
+  ]
+}>()
+
+const form = reactive({
+  name: '',
+  color: PRESET_COLORS[0].value,
+  appIds: [] as string[],
+  customUrlsText: ''
+})
+
+const bookmarkUrlChoices = computed(() => flattenBookmarkUrls(props.bookmarks).slice(0, 60))
+
+watch(
+  () => [props.open, props.editingPreset] as const,
+  ([isOpen, preset]) => {
+    if (!isOpen) return
+    if (preset) {
+      form.name = preset.name
+      form.color = preset.color || PRESET_COLORS[0].value
+      form.appIds = [...preset.appIds]
+      form.customUrlsText = preset.urls.join('\n')
+    } else {
+      form.name = ''
+      form.color = PRESET_COLORS[0].value
+      form.appIds = []
+      form.customUrlsText = ''
+    }
+  },
+  { immediate: true }
+)
+
+function toggleApp(appId: string): void {
+  if (form.appIds.includes(appId)) {
+    form.appIds = form.appIds.filter((id) => id !== appId)
+  } else {
+    form.appIds.push(appId)
+  }
+}
+
+function appendBookmarkUrl(url?: string): void {
+  if (!url) return
+  const lines = form.customUrlsText
+    .split(/\r?\n/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+  if (!lines.includes(url)) {
+    lines.push(url)
+    form.customUrlsText = lines.join('\n')
+  }
+}
+
+function handleSubmit(): void {
+  const urls = Array.from(
+    new Set(
+      form.customUrlsText
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+    )
+  )
+  emit('save', {
+    id: props.editingPreset?.id,
+    name: form.name,
+    color: form.color,
+    appIds: [...form.appIds],
+    urls
+  })
+}
+</script>
+
+<template>
+  <div
+    v-if="props.open"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+    @click.self="emit('close')"
+  >
+    <form
+      class="animate-pop-in flex max-h-[86vh] w-full max-w-2xl flex-col rounded-3xl border p-6 shadow-glass backdrop-blur-2xl"
+      :class="
+        props.isLightTheme
+          ? 'bg-white/95 border-slate-200 text-slate-900'
+          : 'bg-slate-900/90 border-white/15 text-white'
+      "
+      @submit.prevent="handleSubmit"
+    >
+      <div class="mb-4 flex items-center justify-between">
+        <h2 class="text-base font-semibold">
+          {{ props.editingPreset ? '编辑一键场景组' : '新建一键场景组' }}
+        </h2>
+        <button
+          type="button"
+          class="rounded-lg p-1.5 transition hover:bg-white/15"
+          @click="emit('close')"
+        >
+          <X class="h-4 w-4" />
+        </button>
+      </div>
+
+      <div class="launchpad-scroll flex-1 space-y-4 overflow-y-auto pr-1">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label class="mb-1.5 block text-xs font-medium opacity-80">场景组名称 *</label>
+            <input
+              v-model="form.name"
+              type="text"
+              required
+              placeholder="例如：日常研发启动 / 打印工作流"
+              class="w-full rounded-xl border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-sky-500/50"
+              :class="
+                props.isLightTheme
+                  ? 'bg-white border-slate-300 text-slate-900'
+                  : 'bg-white/5 border-white/15 text-white'
+              "
+            />
+          </div>
+
+          <div>
+            <label class="mb-1.5 block text-xs font-medium opacity-80">卡片主题色</label>
+            <div class="flex items-center gap-2 pt-1.5">
+              <button
+                v-for="c in PRESET_COLORS"
+                :key="c.value"
+                type="button"
+                :title="c.label"
+                class="h-7 w-7 rounded-full bg-gradient-to-br transition"
+                :class="[
+                  c.value,
+                  form.color === c.value ? 'ring-2 ring-white scale-110' : 'opacity-70 hover:opacity-100'
+                ]"
+                @click="form.color = c.value"
+              />
+            </div>
+          </div>
+        </div>
+
+        <!-- 勾选本地工具 -->
+        <div>
+          <label class="mb-1.5 block text-xs font-medium opacity-80">
+            联动本地工具（已选 {{ form.appIds.length }} 个）
+          </label>
+          <div
+            v-if="props.apps.length === 0"
+            class="rounded-xl border border-dashed p-3 text-xs opacity-60"
+          >
+            暂无本地工具，可先在主界面拖入软件后再关联
+          </div>
+          <div v-else class="flex flex-wrap gap-2">
+            <button
+              v-for="app in props.apps"
+              :key="app.id"
+              type="button"
+              class="flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs transition"
+              :class="
+                form.appIds.includes(app.id)
+                  ? 'border-sky-500 bg-sky-500/20 text-sky-400'
+                  : props.isLightTheme
+                    ? 'border-slate-300 bg-slate-50'
+                    : 'border-white/15 bg-white/5'
+              "
+              @click="toggleApp(app.id)"
+            >
+              <img v-if="app.iconDataUrl" :src="app.iconDataUrl" alt="" class="h-4 w-4" />
+              <span>{{ app.name }}</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 网址列表与快捷点选 -->
+        <div>
+          <label class="mb-1.5 block text-xs font-medium opacity-80">
+            联动打开网址（每行一个 http/https 地址）
+          </label>
+          <textarea
+            v-model="form.customUrlsText"
+            rows="4"
+            placeholder="https://www.autodl.com&#10;http://localhost:8080"
+            class="w-full rounded-xl border p-3 text-xs outline-none focus:ring-2 focus:ring-sky-500/50"
+            :class="
+              props.isLightTheme
+                ? 'bg-white border-slate-300 text-slate-900'
+                : 'bg-white/5 border-white/15 text-white'
+            "
+          />
+
+          <div v-if="bookmarkUrlChoices.length > 0" class="mt-2">
+            <div class="mb-1 text-[11px] opacity-65">点击快速追加已有书签：</div>
+            <div class="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
+              <button
+                v-for="item in bookmarkUrlChoices"
+                :key="item.node.id"
+                type="button"
+                class="rounded-lg border px-2 py-0.5 text-[11px] opacity-80 transition hover:opacity-100 hover:border-sky-400"
+                :class="props.isLightTheme ? 'border-slate-300' : 'border-white/15'"
+                @click="appendBookmarkUrl(item.node.url)"
+              >
+                + {{ item.node.title }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-5 flex justify-end gap-2.5">
+        <button
+          type="button"
+          class="rounded-xl px-4 py-2 text-xs font-medium opacity-75 transition hover:opacity-100"
+          @click="emit('close')"
+        >
+          取消
+        </button>
+        <button
+          type="submit"
+          class="rounded-xl bg-sky-500 px-5 py-2 text-xs font-semibold text-white shadow transition hover:bg-sky-400 active:scale-95"
+        >
+          保存场景组
+        </button>
+      </div>
+    </form>
+  </div>
+</template>

@@ -1,0 +1,76 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #app {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    font-family:
+      'Segoe UI Variable',
+      'PingFang SC',
+      'Microsoft YaHei UI',
+      system-ui,
+      -apple-system,
+      sans-serif;
+  }
+}
+
+.app-drag {
+  -webkit-app-region: drag;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* 三套 macOS Launchpad 毛玻璃极光背景主题 */
+.theme-dark-glass {
+  background:
+    radial-gradient(circle at 18% 18%, rgba(56, 189, 248, 0.22), transparent 44%),
+    radial-gradient(circle at 82% 24%, rgba(168, 85, 247, 0.24), transparent 46%),
+    radial-gradient(circle at 50% 88%, rgba(37, 99, 235, 0.2), transparent 52%),
+    rgba(13, 17, 28, var(--workbench-bg-alpha, 1));
+  color: #f8fafc;
+}
+
+.theme-aurora {
+  background:
+    radial-gradient(circle at 15% 20%, rgba(16, 185, 129, 0.26), transparent 45%),
+    radial-gradient(circle at 85% 20%, rgba(59, 130, 246, 0.28), transparent 48%),
+    radial-gradient(circle at 55% 85%, rgba(236, 72, 153, 0.2), transparent 50%),
+    rgba(15, 23, 42, var(--workbench-bg-alpha, 1));
+  color: #f8fafc;
+}
+
+.theme-light-glass {
+  background:
+    radial-gradient(circle at 15% 20%, rgba(96, 165, 250, 0.28), transparent 46%),
+    radial-gradient(circle at 85% 22%, rgba(244, 114, 182, 0.22), transparent 44%),
+    radial-gradient(circle at 50% 90%, rgba(52, 211, 153, 0.2), transparent 52%),
+    rgba(241, 245, 249, var(--workbench-bg-alpha, 1));
+  color: #0f172a;
+}
+
+/* 细腻滚动条 */
+.launchpad-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.launchpad-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.launchpad-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 9999px;
+}
+
+.launchpad-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.48);
+}

@@ -1,0 +1,22 @@
+export const IPC_CHANNELS = {
+  WORKBENCH_LOAD: 'workbench:load',
+  APPS_SAVE: 'apps:save',
+  APPS_RESOLVE_PATHS: 'apps:resolve-paths',
+  APPS_PICK_FILES: 'apps:pick-files',
+  APPS_REFRESH_ICONS: 'apps:refresh-icons',
+  APP_LAUNCH: 'app:launch',
+  APP_OPEN_IN_FOLDER: 'app:open-in-folder',
+  BOOKMARKS_DETECT: 'bookmarks:detect',
+  BOOKMARKS_SYNC: 'bookmarks:sync',
+  BOOKMARKS_SAVE: 'bookmarks:save',
+  URL_OPEN: 'url:open',
+  PRESETS_SAVE: 'presets:save',
+  PRESET_LAUNCH: 'preset:launch',
+  SETTINGS_UPDATE: 'settings:update',
+  DATA_EXPORT: 'data:export',
+  DATA_IMPORT: 'data:import',
+  WINDOW_HIDE: 'window:hide',
+  WINDOW_TOGGLE_MAXIMIZE: 'window:toggle-maximize',
+  WINDOW_MINIMIZE: 'window:minimize',
+  WINDOW_QUIT: 'window:quit'
+} as const
