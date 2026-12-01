@@ -11,6 +11,7 @@
     "pack:win": "electron-vite build && electron-builder --win"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "lucide-vue-next": "^0.475.0",
     "pinia": "^2.3.1",
     "vue": "^3.5.13"

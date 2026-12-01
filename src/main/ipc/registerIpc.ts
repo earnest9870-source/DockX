@@ -44,6 +44,12 @@ import {
   toggleMaximizeMainWindow,
   updateRuntimeSettings
 } from '../services/windowManager'
+import {
+  checkForUpdates,
+  downloadUpdate,
+  getUpdateState,
+  installDownloadedUpdate
+} from '../services/updateService'
 
 function ok<T>(data: T): IpcResult<T> {
   return { ok: true, data }
@@ -450,5 +456,36 @@ export function registerIpcHandlers(): void {
     markAppQuitting()
     app.quit()
     return ok(true)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.UPDATE_GET_STATE, () => {
+    return ok(getUpdateState())
+  })
+
+  ipcMain.handle(IPC_CHANNELS.UPDATE_CHECK, async (_event, manual?: boolean) => {
+    try {
+      const next = await checkForUpdates({ manual: Boolean(manual) })
+      return ok(next)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+
+  ipcMain.handle(IPC_CHANNELS.UPDATE_DOWNLOAD, async () => {
+    try {
+      const next = await downloadUpdate()
+      return ok(next)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+
+  ipcMain.handle(IPC_CHANNELS.UPDATE_INSTALL, () => {
+    try {
+      const started = installDownloadedUpdate()
+      return ok(started)
+    } catch (err) {
+      return fail(err)
+    }
   })
 }

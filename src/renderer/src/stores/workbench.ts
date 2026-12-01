@@ -13,6 +13,7 @@ import type {
   LocalDirectoryPreview,
   ResolvedFileInfo,
   SearchEngineId,
+  UpdateState,
   WorkbenchData
 } from '@shared/types'
 import { findBookmarkById } from '@/utils/browser'
@@ -70,6 +71,20 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   const searchQuery = ref('')
   const selectedCategory = ref<string>('全部')
   const toasts = ref<ToastMessage[]>([])
+  const updateState = ref<UpdateState>({
+    status: 'idle',
+    currentVersion: '1.0.0',
+    canAutoInstall: false,
+    isPortable: false,
+    isPackaged: false,
+    githubReleaseUrl: 'https://github.com/earnest9870-source/DockX/releases/latest',
+    giteeReleaseUrl: 'https://gitee.com/qym-studio/DockX/releases'
+  })
+  const hasPendingUpdate = computed(
+    () => updateState.value.status === 'available' || updateState.value.status === 'downloaded'
+  )
+  let lastNotifiedAvailableVersion = ''
+  let lastNotifiedDownloadedVersion = ''
 
   const categories = computed(() => {
     const set = new Set<string>()
@@ -157,6 +172,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
         throw new Error(res.error)
       }
       applyWorkbenchData(res.data)
+      void loadUpdateState()
       void loadDirectoryPreviews()
       const detected = await detectProfiles()
 
@@ -981,6 +997,76 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     }
   }
 
+  function applyUpdateState(next: UpdateState): void {
+    const prevStatus = updateState.value.status
+    updateState.value = next
+
+    if (
+      prevStatus !== 'available' &&
+      next.status === 'available' &&
+      next.latestVersion &&
+      lastNotifiedAvailableVersion !== next.latestVersion
+    ) {
+      lastNotifiedAvailableVersion = next.latestVersion
+      pushToast('info', `发现 DockX 新版本 v${next.latestVersion}，可在设置中查看并更新`, 4500)
+    }
+
+    if (
+      prevStatus !== 'downloaded' &&
+      next.status === 'downloaded' &&
+      next.latestVersion &&
+      lastNotifiedDownloadedVersion !== next.latestVersion
+    ) {
+      lastNotifiedDownloadedVersion = next.latestVersion
+      pushToast('success', `DockX v${next.latestVersion} 已下载完成，随时可在设置中重启安装`, 5000)
+    }
+  }
+
+  async function loadUpdateState(): Promise<void> {
+    const res = await window.workbenchApi.getUpdateState()
+    if (res.ok) {
+      applyUpdateState(res.data)
+    }
+  }
+
+  async function checkForUpdates(manual = true): Promise<void> {
+    if (manual) {
+      lastNotifiedAvailableVersion = ''
+    }
+    const res = await window.workbenchApi.checkForUpdates(manual)
+    if (!res.ok) {
+      if (manual) {
+        pushToast('error', `检查更新失败：${res.error}`)
+      }
+      return
+    }
+    applyUpdateState(res.data)
+    if (!manual) {
+      return
+    }
+    if (res.data.status === 'not-available') {
+      pushToast('success', `当前已是最新版本 (v${res.data.currentVersion})`)
+    } else if (res.data.status === 'error' && res.data.errorMessage) {
+      pushToast('error', res.data.errorMessage)
+    }
+  }
+
+  async function downloadAppUpdate(): Promise<void> {
+    const res = await window.workbenchApi.downloadUpdate()
+    if (!res.ok) {
+      pushToast('error', res.error)
+      return
+    }
+    applyUpdateState(res.data)
+  }
+
+  async function installAppUpdate(): Promise<void> {
+    const res = await window.workbenchApi.installUpdate()
+    if (!res.ok) {
+      pushToast('error', res.error)
+    }
+  }
+
   return {
     loading,
     syncingBookmarks,
@@ -999,6 +1085,8 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     selectedCategory,
     categories,
     toasts,
+    updateState,
+    hasPendingUpdate,
     pushToast,
     initialize,
     detectProfiles,
@@ -1031,6 +1119,10 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     reorderDockItems,
     addAppsAndPinToDock,
     exportBackup,
-    importBackup
+    importBackup,
+    applyUpdateState,
+    checkForUpdates,
+    downloadAppUpdate,
+    installAppUpdate
   }
 })

@@ -24,5 +24,11 @@ export const IPC_CHANNELS = {
   WINDOW_HIDE: 'window:hide',
   WINDOW_TOGGLE_MAXIMIZE: 'window:toggle-maximize',
   WINDOW_MINIMIZE: 'window:minimize',
-  WINDOW_QUIT: 'window:quit'
+  WINDOW_QUIT: 'window:quit',
+  UPDATE_GET_STATE: 'update:get-state',
+  UPDATE_CHECK: 'update:check',
+  UPDATE_DOWNLOAD: 'update:download',
+  UPDATE_INSTALL: 'update:install',
+  UPDATE_STATUS_CHANGED: 'update:status-changed',
+  UPDATE_OPEN_SETTINGS: 'update:open-settings'
 } as const

@@ -13,6 +13,7 @@ import type {
   LocalDirectoryPreview,
   PresetLaunchSummary,
   ResolvedFileInfo,
+  UpdateState,
   WorkbenchData
 } from '@shared/types'
 
@@ -50,6 +51,12 @@ export interface WorkbenchApi {
   toggleMaximizeWindow: () => Promise<IpcResult<boolean>>
   quitApp: () => Promise<IpcResult<boolean>>
   getPathForFile: (file: File) => string
+  getUpdateState: () => Promise<IpcResult<UpdateState>>
+  checkForUpdates: (manual?: boolean) => Promise<IpcResult<UpdateState>>
+  downloadUpdate: () => Promise<IpcResult<UpdateState>>
+  installUpdate: () => Promise<IpcResult<boolean>>
+  onUpdateStatusChanged: (listener: (state: UpdateState) => void) => () => void
+  onOpenUpdateSettings: (listener: () => void) => () => void
 }
 
 const workbenchApi: WorkbenchApi = {
@@ -93,7 +100,31 @@ const workbenchApi: WorkbenchApi = {
   minimizeWindow: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_MINIMIZE),
   toggleMaximizeWindow: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_TOGGLE_MAXIMIZE),
   quitApp: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_QUIT),
-  getPathForFile: (file) => webUtils.getPathForFile(file)
+  getPathForFile: (file) => webUtils.getPathForFile(file),
+  getUpdateState: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_GET_STATE),
+  checkForUpdates: (manual) => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_CHECK, Boolean(manual)),
+  downloadUpdate: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_DOWNLOAD),
+  installUpdate: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_INSTALL),
+  onUpdateStatusChanged: (listener) => {
+    const handler = (_event: IpcRendererEvent, nextState: UpdateState): void => {
+      if (nextState && typeof nextState === 'object') {
+        listener(nextState)
+      }
+    }
+    ipcRenderer.on(IPC_CHANNELS.UPDATE_STATUS_CHANGED, handler)
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.UPDATE_STATUS_CHANGED, handler)
+    }
+  },
+  onOpenUpdateSettings: (listener) => {
+    const handler = (): void => {
+      listener()
+    }
+    ipcRenderer.on(IPC_CHANNELS.UPDATE_OPEN_SETTINGS, handler)
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.UPDATE_OPEN_SETTINGS, handler)
+    }
+  }
 }
 
 contextBridge.exposeInMainWorld('workbenchApi', workbenchApi)

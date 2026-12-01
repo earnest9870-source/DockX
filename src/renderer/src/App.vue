@@ -101,6 +101,8 @@ const contextMenu = ref<{
 const searchHighlightIndex = ref(0)
 
 let unsubscribeNewTab: (() => void) | null = null
+let unsubscribeUpdateStatus: (() => void) | null = null
+let unsubscribeOpenUpdateSettings: (() => void) | null = null
 
 const isLightTheme = computed(() => store.settings.theme === 'light-glass')
 const themeClass = computed(() => `theme-${store.settings.theme}`)
@@ -755,6 +757,13 @@ onMounted(() => {
   unsubscribeNewTab = window.workbenchApi.onBrowserNewTab((url) => {
     openInBuiltInBrowser(url)
   })
+  unsubscribeUpdateStatus = window.workbenchApi.onUpdateStatusChanged((nextState) => {
+    store.applyUpdateState(nextState)
+  })
+  unsubscribeOpenUpdateSettings = window.workbenchApi.onOpenUpdateSettings(() => {
+    settingsOpen.value = true
+    void store.checkForUpdates(true)
+  })
   window.addEventListener('keydown', handleGlobalKeyDown)
 })
 
@@ -762,6 +771,14 @@ onBeforeUnmount(() => {
   if (unsubscribeNewTab) {
     unsubscribeNewTab()
     unsubscribeNewTab = null
+  }
+  if (unsubscribeUpdateStatus) {
+    unsubscribeUpdateStatus()
+    unsubscribeUpdateStatus = null
+  }
+  if (unsubscribeOpenUpdateSettings) {
+    unsubscribeOpenUpdateSettings()
+    unsubscribeOpenUpdateSettings = null
   }
   window.removeEventListener('keydown', handleGlobalKeyDown)
 })
@@ -806,8 +823,12 @@ onBeforeUnmount(() => {
 
           <button
             type="button"
-            title="工作台设置"
-            class="rounded-xl border p-1.5 transition active:scale-95"
+            :title="
+              store.hasPendingUpdate
+                ? `工作台设置（发现新版本 v${store.updateState.latestVersion ?? ''}）`
+                : '工作台设置'
+            "
+            class="relative rounded-xl border p-1.5 transition active:scale-95"
             :class="
               isLightTheme
                 ? 'bg-white/75 border-slate-300/70 text-slate-700 hover:bg-white'
@@ -816,6 +837,14 @@ onBeforeUnmount(() => {
             @click="settingsOpen = true"
           >
             <Settings class="h-4 w-4" />
+            <span
+              v-if="store.hasPendingUpdate"
+              class="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full ring-2"
+              :class="[
+                store.updateState.status === 'downloaded' ? 'bg-emerald-400' : 'bg-sky-400',
+                isLightTheme ? 'ring-white' : 'ring-slate-900'
+              ]"
+            />
           </button>
 
           <div class="mx-1 h-4 w-px bg-current opacity-15" />
@@ -1394,6 +1423,7 @@ onBeforeUnmount(() => {
       :settings="store.settings"
       :profiles="store.profiles"
       :syncing-bookmarks="store.syncingBookmarks"
+      :update-state="store.updateState"
       :is-light-theme="isLightTheme"
       @close="closeSettingsModal"
       @save-settings="void store.updateSettings($event)"
@@ -1402,6 +1432,10 @@ onBeforeUnmount(() => {
       @export-data="void store.exportBackup()"
       @import-data="void store.importBackup()"
       @quit-app="void handleQuitApp()"
+      @check-update="void store.checkForUpdates(true)"
+      @download-update="void store.downloadAppUpdate()"
+      @install-update="void store.installAppUpdate()"
+      @open-release-url="(url) => void store.openBookmarkUrl(url)"
     />
 
     <ContextMenu

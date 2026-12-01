@@ -1,5 +1,10 @@
 appId: com.local.workbench
 productName: DockX
+publish:
+  - provider: github
+    owner: earnest9870-source
+    repo: DockX
+    releaseType: release
 directories:
   buildResources: build
 files:
@@ -8,6 +13,7 @@ files:
   - 'resources/**/*'
 win:
   icon: build/icon.ico
+  verifyUpdateCodeSignature: false
   target:
     - nsis
     - portable

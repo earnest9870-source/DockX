@@ -1,12 +1,24 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
-import { Download, Power, RefreshCw, Upload, X } from 'lucide-vue-next'
+import { computed, reactive, ref, watch } from 'vue'
+import {
+  AlertCircle,
+  ArrowUpCircle,
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  Power,
+  RefreshCw,
+  RotateCw,
+  Upload,
+  X
+} from 'lucide-vue-next'
 import type {
   AppSettings,
   BrowserProfileInfo,
   IconSizeMode,
   SearchEngineId,
-  ThemeMode
+  ThemeMode,
+  UpdateState
 } from '@shared/types'
 
 const props = defineProps<{
@@ -14,6 +26,7 @@ const props = defineProps<{
   settings: AppSettings
   profiles: BrowserProfileInfo[]
   syncingBookmarks: boolean
+  updateState: UpdateState
   isLightTheme: boolean
 }>()
 
@@ -25,6 +38,10 @@ const emit = defineEmits<{
   exportData: []
   importData: []
   quitApp: []
+  checkUpdate: []
+  downloadUpdate: []
+  installUpdate: []
+  openReleaseUrl: [url: string]
 }>()
 
 const draft = reactive<AppSettings>({
@@ -93,6 +110,56 @@ function handleClose(): void {
 
 function submitSettings(): void {
   emit('saveSettings', { ...draft })
+}
+
+const runtimeModeLabel = computed(() => {
+  if (!props.updateState.isPackaged) {
+    return '开发模式'
+  }
+  return props.updateState.isPortable ? '便携版' : '安装版'
+})
+
+const isUpdateBusy = computed(
+  () => props.updateState.status === 'checking' || props.updateState.status === 'downloading'
+)
+
+const updateSourceLabel = computed(() => {
+  if (props.updateState.source === 'github-updater') {
+    return 'GitHub 自动更新'
+  }
+  if (props.updateState.source === 'gitee-fallback') {
+    return 'Gitee 国内通道'
+  }
+  if (props.updateState.source === 'github-api') {
+    return 'GitHub Releases'
+  }
+  return ''
+})
+
+function formatBytes(bytes?: number): string {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) {
+    return '--'
+  }
+  if (bytes < 1024) {
+    return `${bytes} B`
+  }
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`
+  }
+  if (bytes < 1024 * 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  }
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
+}
+
+function formatCheckedTime(ts?: number): string {
+  if (!ts) {
+    return ''
+  }
+  const date = new Date(ts)
+  const hh = String(date.getHours()).padStart(2, '0')
+  const mm = String(date.getMinutes()).padStart(2, '0')
+  return `${hh}:${mm}`
 }
 </script>
 
@@ -323,6 +390,209 @@ function submitSettings(): void {
               <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': props.syncingBookmarks }" />
               <span>立即同步</span>
             </button>
+          </div>
+        </section>
+
+        <!-- 关于与软件更新 -->
+        <section class="space-y-3 border-t pt-4" :class="props.isLightTheme ? 'border-slate-200' : 'border-white/10'">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-semibold uppercase tracking-wider opacity-60">关于与软件更新</span>
+              <span class="font-mono text-xs font-semibold">DockX v{{ props.updateState.currentVersion }}</span>
+              <span
+                class="rounded-md px-1.5 py-0.5 text-[10px] font-medium"
+                :class="
+                  props.isLightTheme
+                    ? 'bg-slate-100 text-slate-600'
+                    : 'bg-white/10 text-slate-300'
+                "
+              >
+                {{ runtimeModeLabel }}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              :disabled="isUpdateBusy"
+              class="flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition hover:bg-sky-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+              :class="props.isLightTheme ? 'border-slate-300' : 'border-white/15'"
+              @click="emit('checkUpdate')"
+            >
+              <RefreshCw
+                class="h-3.5 w-3.5"
+                :class="{ 'animate-spin': props.updateState.status === 'checking' }"
+              />
+              <span>{{ props.updateState.status === 'checking' ? '正在检查...' : '检查更新' }}</span>
+            </button>
+          </div>
+
+          <div
+            v-if="props.updateState.status === 'not-available'"
+            class="flex items-center justify-between rounded-2xl border px-3.5 py-2.5 text-xs"
+            :class="
+              props.isLightTheme
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+            "
+          >
+            <div class="flex items-center gap-2">
+              <CheckCircle2 class="h-4 w-4 shrink-0" />
+              <span>当前已是最新版本</span>
+            </div>
+            <span v-if="props.updateState.lastCheckedAt" class="opacity-75">
+              检查于 {{ formatCheckedTime(props.updateState.lastCheckedAt) }}
+            </span>
+          </div>
+
+          <div
+            v-else-if="props.updateState.status === 'available'"
+            class="space-y-2.5 rounded-2xl border p-3.5 text-xs"
+            :class="
+              props.isLightTheme
+                ? 'border-sky-200 bg-sky-50/80 text-slate-800'
+                : 'border-sky-500/35 bg-sky-500/10 text-slate-100'
+            "
+          >
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 font-semibold text-sky-400">
+                <ArrowUpCircle class="h-4 w-4 shrink-0" />
+                <span>发现新版本 v{{ props.updateState.latestVersion }}</span>
+              </div>
+              <span v-if="updateSourceLabel" class="text-[11px] opacity-70">{{ updateSourceLabel }}</span>
+            </div>
+
+            <p
+              v-if="props.updateState.releaseNotes"
+              class="launchpad-scroll max-h-24 overflow-y-auto whitespace-pre-line rounded-xl px-2.5 py-2 text-[11px] leading-relaxed"
+              :class="props.isLightTheme ? 'bg-white/80 text-slate-600' : 'bg-black/25 text-slate-300'"
+            >
+              {{ props.updateState.releaseNotes }}
+            </p>
+
+            <div
+              v-if="!props.updateState.canAutoInstall"
+              class="text-[11px] opacity-75"
+            >
+              当前为便携版或走国内兜底通道，请前往发行版页面下载最新安装包覆盖或替换。
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 pt-0.5">
+              <button
+                v-if="props.updateState.canAutoInstall"
+                type="button"
+                class="flex items-center gap-1.5 rounded-xl bg-sky-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow transition hover:bg-sky-400 active:scale-95"
+                @click="emit('downloadUpdate')"
+              >
+                <Download class="h-3.5 w-3.5" />
+                <span>立即下载更新</span>
+              </button>
+              <button
+                type="button"
+                class="flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs transition hover:bg-white/10"
+                :class="props.isLightTheme ? 'border-slate-300 bg-white' : 'border-white/15'"
+                @click="emit('openReleaseUrl', props.updateState.giteeReleaseUrl)"
+              >
+                <ExternalLink class="h-3.5 w-3.5" />
+                <span>前往 Gitee 下载</span>
+              </button>
+              <button
+                type="button"
+                class="flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs transition hover:bg-white/10"
+                :class="props.isLightTheme ? 'border-slate-300 bg-white' : 'border-white/15'"
+                @click="emit('openReleaseUrl', props.updateState.githubReleaseUrl)"
+              >
+                <ExternalLink class="h-3.5 w-3.5" />
+                <span>前往 GitHub 下载</span>
+              </button>
+            </div>
+          </div>
+
+          <div
+            v-else-if="props.updateState.status === 'downloading'"
+            class="space-y-2 rounded-2xl border p-3.5 text-xs"
+            :class="
+              props.isLightTheme
+                ? 'border-sky-200 bg-sky-50/70 text-slate-700'
+                : 'border-sky-500/30 bg-sky-500/10 text-slate-200'
+            "
+          >
+            <div class="flex items-center justify-between font-medium">
+              <span>正在下载 DockX v{{ props.updateState.latestVersion }}...</span>
+              <span class="font-mono text-sky-400">{{ (props.updateState.downloadPercent ?? 0).toFixed(1) }}%</span>
+            </div>
+            <div
+              class="h-2 w-full overflow-hidden rounded-full"
+              :class="props.isLightTheme ? 'bg-slate-200' : 'bg-white/10'"
+            >
+              <div
+                class="h-full rounded-full bg-sky-500 transition-all duration-200"
+                :style="{ width: `${Math.min(100, Math.max(0, props.updateState.downloadPercent ?? 0))}%` }"
+              />
+            </div>
+            <div class="flex items-center justify-between text-[11px] opacity-75">
+              <span>
+                {{ formatBytes(props.updateState.transferredBytes) }} / {{ formatBytes(props.updateState.totalBytes) }}
+              </span>
+              <span>{{ formatBytes(props.updateState.bytesPerSecond) }}/s</span>
+            </div>
+          </div>
+
+          <div
+            v-else-if="props.updateState.status === 'downloaded'"
+            class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-3.5 text-xs"
+            :class="
+              props.isLightTheme
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
+            "
+          >
+            <div class="flex items-center gap-2 font-medium">
+              <CheckCircle2 class="h-4 w-4 shrink-0 text-emerald-400" />
+              <span>新版本 v{{ props.updateState.latestVersion }} 已下载完成</span>
+            </div>
+            <button
+              type="button"
+              class="flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow transition hover:bg-emerald-400 active:scale-95"
+              @click="emit('installUpdate')"
+            >
+              <RotateCw class="h-3.5 w-3.5" />
+              <span>立即重启并安装</span>
+            </button>
+          </div>
+
+          <div
+            v-else-if="props.updateState.status === 'error'"
+            class="space-y-2.5 rounded-2xl border p-3.5 text-xs"
+            :class="
+              props.isLightTheme
+                ? 'border-rose-200 bg-rose-50 text-rose-700'
+                : 'border-rose-500/35 bg-rose-500/10 text-rose-200'
+            "
+          >
+            <div class="flex items-start gap-2">
+              <AlertCircle class="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+              <span>{{ props.updateState.errorMessage || '检查更新失败，请稍后重试' }}</span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button
+                type="button"
+                class="flex items-center gap-1 rounded-xl border px-3 py-1 text-xs transition hover:bg-white/10"
+                :class="props.isLightTheme ? 'border-rose-300 bg-white' : 'border-rose-400/30'"
+                @click="emit('openReleaseUrl', props.updateState.giteeReleaseUrl)"
+              >
+                <ExternalLink class="h-3 w-3" />
+                <span>前往 Gitee</span>
+              </button>
+              <button
+                type="button"
+                class="flex items-center gap-1 rounded-xl border px-3 py-1 text-xs transition hover:bg-white/10"
+                :class="props.isLightTheme ? 'border-rose-300 bg-white' : 'border-rose-400/30'"
+                @click="emit('openReleaseUrl', props.updateState.githubReleaseUrl)"
+              >
+                <ExternalLink class="h-3 w-3" />
+                <span>前往 GitHub</span>
+              </button>
+            </div>
           </div>
         </section>
 

@@ -2,6 +2,7 @@ import { app, BrowserWindow, globalShortcut } from 'electron'
 import { IPC_CHANNELS } from '@shared/ipc'
 import { registerIpcHandlers } from './ipc/registerIpc'
 import { loadWorkbenchData } from './services/storage'
+import { initAutoUpdater, scheduleStartupUpdateCheck } from './services/updateService'
 import {
   applyAutoStart,
   applyGlobalShortcut,
@@ -66,8 +67,10 @@ if (!gotSingleInstanceLock) {
     const data = await loadWorkbenchData()
 
     registerIpcHandlers()
+    initAutoUpdater()
     createMainWindow(data.settings)
     createTray()
+    scheduleStartupUpdateCheck()
 
     const shortcutRes = applyGlobalShortcut(data.settings.globalShortcut)
     if (!shortcutRes.ok && shortcutRes.error) {

@@ -121,3 +121,34 @@ export interface PresetLaunchSummary {
 }
 
 export type IpcResult<T> = { ok: true; data: T } | { ok: false; error: string }
+
+export type UpdateStatus =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'not-available'
+  | 'downloading'
+  | 'downloaded'
+  | 'error'
+
+export type UpdateSource = 'github-updater' | 'github-api' | 'gitee-fallback'
+
+export interface UpdateState {
+  status: UpdateStatus
+  currentVersion: string
+  latestVersion?: string
+  releaseNotes?: string
+  releaseDate?: string
+  downloadPercent?: number
+  transferredBytes?: number
+  totalBytes?: number
+  bytesPerSecond?: number
+  source?: UpdateSource
+  canAutoInstall: boolean
+  isPortable: boolean
+  isPackaged: boolean
+  githubReleaseUrl: string
+  giteeReleaseUrl: string
+  errorMessage?: string
+  lastCheckedAt?: number
+}

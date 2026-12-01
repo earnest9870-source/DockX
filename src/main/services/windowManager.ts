@@ -10,6 +10,7 @@ import {
 import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
+import { IPC_CHANNELS } from '@shared/ipc'
 import type { AppSettings } from '@shared/types'
 
 let mainWindow: BrowserWindow | null = null
@@ -302,6 +303,15 @@ function buildTrayMenu(): Menu {
         applyAutoStart(menuItem.checked)
         if (currentSettings) {
           currentSettings = { ...currentSettings, autoStart: menuItem.checked }
+        }
+      }
+    },
+    {
+      label: '检查更新',
+      click: () => {
+        showAndFocusMainWindow()
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send(IPC_CHANNELS.UPDATE_OPEN_SETTINGS)
         }
       }
     },
