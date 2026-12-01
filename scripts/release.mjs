@@ -34,8 +34,13 @@ function parseArgs(argv) {
       options.force = true
     } else if (arg.startsWith('--only=')) {
       const target = arg.slice('--only='.length).trim().toLowerCase()
-      if (target !== 'github' && target !== 'gitee' && target !== 'all') {
-        throw new Error(`无效的 --only 参数：${target}，仅支持 github | gitee | all`)
+      if (
+        target !== 'github' &&
+        target !== 'gitee' &&
+        target !== 'aliyun' &&
+        target !== 'all'
+      ) {
+        throw new Error(`无效的 --only 参数：${target}，仅支持 github | gitee | aliyun | all`)
       }
       options.only = target
     } else if (arg.startsWith('--title=')) {
@@ -52,17 +57,18 @@ function parseArgs(argv) {
 
 function printHelp() {
   console.log(`
-DockX 双平台一键发布脚本 (GitHub + Gitee)
+DockX 多平台一键发布脚本 (GitHub + Gitee + 阿里云 ECS)
 
 用法：
-  npm run release                 # 完整发布到 GitHub 和 Gitee
+  npm run release                 # 完整发布到 GitHub、Gitee 与阿里云（已配置时）
   npm run release:dry             # 预检版本、产物、Token 与网络，不执行修改和上传
   npm run release:github          # 仅发布/补发到 GitHub
   npm run release:gitee           # 仅发布/补发到 Gitee
+  npm run release:aliyun          # 仅上传/补发到阿里云 ECS
 
 常用参数：
   --dry-run                       仅检查环境与产物，不提交、不打标、不上传
-  --only=github|gitee             只发布到指定平台
+  --only=github|gitee|aliyun      只发布到指定平台
   --skip-tag                      跳过自动提交 version.json 与推送 Git Tag
   --skip-version-sync             不自动更新 version.json
   --force                         强制删除并重新上传远端同名附件
@@ -114,7 +120,13 @@ function getConfig() {
     githubRepo: readVal('GITHUB_REPO', 'DockX'),
     giteeOwner: readVal('GITEE_OWNER', 'qym-studio'),
     giteeRepo: readVal('GITEE_REPO', 'DockX'),
-    githubProxy: readVal('GITHUB_PROXY')
+    githubProxy: readVal('GITHUB_PROXY'),
+    aliyunSshHost: readVal('ALIYUN_SSH_HOST'),
+    aliyunSshPort: readVal('ALIYUN_SSH_PORT', '22'),
+    aliyunSshUser: readVal('ALIYUN_SSH_USER'),
+    aliyunRemoteDir: readVal('ALIYUN_REMOTE_DIR'),
+    aliyunPublicUrl: readVal('ALIYUN_PUBLIC_URL'),
+    aliyunSshKey: readVal('ALIYUN_SSH_KEY')
   }
 }
 
@@ -441,8 +453,12 @@ async function runCurlRequest({
   }
 }
 
-function normalizeAssetName(name) {
-  return name.replace(/\s+/g, '.').toLowerCase()
+function toGithubAssetName(name) {
+  return name.replace(/\s+/g, '-')
+}
+
+function normalizeGithubAssetKey(name) {
+  return name.replace(/[\s.-]+/g, '-').toLowerCase()
 }
 
 function formatApiError(prefix, statusCode, data) {
@@ -521,18 +537,31 @@ async function publishToGithub(meta, config, options) {
 
   const existingAssets = Array.isArray(release.assets) ? release.assets : []
   for (const asset of meta.assets) {
-    const matched = existingAssets.find(
-      (item) => normalizeAssetName(String(item.name || '')) === normalizeAssetName(asset.name)
+    const uploadName = toGithubAssetName(asset.name)
+    const targetKey = normalizeGithubAssetKey(uploadName)
+    const exactMatch = existingAssets.find(
+      (item) => String(item.name || '').toLowerCase() === uploadName.toLowerCase()
     )
-    if (matched) {
-      if (!options.force) {
-        console.log(`[GitHub] 跳过已存在附件：${asset.name}`)
-        continue
-      }
-      console.log(`[GitHub] 正在删除旧附件以覆盖上传：${matched.name}`)
+    const legacyMatches = existingAssets.filter(
+      (item) =>
+        normalizeGithubAssetKey(String(item.name || '')) === targetKey &&
+        String(item.name || '').toLowerCase() !== uploadName.toLowerCase()
+    )
+
+    if (exactMatch && !options.force) {
+      console.log(`[GitHub] 跳过已存在附件：${uploadName}`)
+      continue
+    }
+
+    const assetsToDelete = options.force
+      ? [...(exactMatch ? [exactMatch] : []), ...legacyMatches]
+      : legacyMatches
+
+    for (const staleAsset of assetsToDelete) {
+      console.log(`[GitHub] 正在删除旧附件：${staleAsset.name}`)
       const delRes = await runCurlRequest({
         method: 'DELETE',
-        url: `${baseUrl}/releases/assets/${matched.id}`,
+        url: `${baseUrl}/releases/assets/${staleAsset.id}`,
         headers,
         proxy: config.githubProxy
       })
@@ -541,10 +570,10 @@ async function publishToGithub(meta, config, options) {
       }
     }
 
-    console.log(`[GitHub] 正在上传 ${asset.name} (${formatBytes(asset.size)}) ...`)
+    console.log(`[GitHub] 正在上传 ${uploadName} (${formatBytes(asset.size)}) ...`)
     const uploadRes = await runCurlRequest({
       method: 'POST',
-      url: `${uploadBaseUrl}?name=${encodeURIComponent(asset.name)}`,
+      url: `${uploadBaseUrl}?name=${encodeURIComponent(uploadName)}`,
       headers,
       binaryFilePath: asset.filePath,
       proxy: config.githubProxy,
@@ -552,10 +581,10 @@ async function publishToGithub(meta, config, options) {
     })
     if (uploadRes.statusCode < 200 || uploadRes.statusCode >= 300) {
       throw new Error(
-        formatApiError(`[GitHub] 上传 ${asset.name} 失败`, uploadRes.statusCode, uploadRes.data)
+        formatApiError(`[GitHub] 上传 ${uploadName} 失败`, uploadRes.statusCode, uploadRes.data)
       )
     }
-    console.log(`[GitHub] 上传完成：${asset.name}`)
+    console.log(`[GitHub] 上传完成：${uploadName}`)
   }
 
   return (
@@ -672,17 +701,129 @@ async function publishToGitee(meta, config, options, branch) {
   return `https://gitee.com/${config.giteeOwner}/${config.giteeRepo}/releases/tag/${meta.tag}`
 }
 
+function stageFileForUpload(srcPath, destPath) {
+  try {
+    fs.linkSync(srcPath, destPath)
+  } catch {
+    fs.copyFileSync(srcPath, destPath)
+  }
+}
+
+async function runProcessCommand(command, args) {
+  await new Promise((resolve, reject) => {
+    const child = spawn(command, args, {
+      cwd: ROOT_DIR,
+      windowsHide: false,
+      stdio: 'inherit'
+    })
+    child.once('error', (err) => {
+      reject(new Error(`执行命令 ${command} 失败：${err.message}`))
+    })
+    child.once('close', (code) => {
+      if (code === 0) {
+        resolve()
+        return
+      }
+      reject(new Error(`命令 ${command} 退出异常（退出码 ${code ?? 'unknown'}）`))
+    })
+  })
+}
+
+async function publishToAliyun(meta, config) {
+  const remoteDir = String(config.aliyunRemoteDir || '').trim().replace(/\/+$/, '')
+  if (!remoteDir.startsWith('/') || /[\r\n\0]/.test(remoteDir)) {
+    throw new Error(`ALIYUN_REMOTE_DIR 配置无效：${config.aliyunRemoteDir}`)
+  }
+
+  const portNum = Number.parseInt(String(config.aliyunSshPort || '22').trim(), 10)
+  if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
+    throw new Error(`ALIYUN_SSH_PORT 配置无效：${config.aliyunSshPort}`)
+  }
+  const port = String(portNum)
+
+  const targetHost = `${config.aliyunSshUser}@${config.aliyunSshHost}`
+  const scpArgs = ['-P', port, '-o', 'StrictHostKeyChecking=accept-new', '-o', 'ConnectTimeout=15']
+  if (config.aliyunSshKey) {
+    scpArgs.push('-i', config.aliyunSshKey)
+  }
+
+  const stageDir = path.join(ROOT_DIR, 'dist', `.aliyun-stage-${crypto.randomUUID()}`)
+  fs.mkdirSync(stageDir, { recursive: true })
+
+  try {
+    // 先放安装包与差分块，最后放清单文件（version.json / latest.yml），单次 scp 顺序上传
+    const stagedFiles = []
+    for (const asset of meta.assets) {
+      if (asset.name === 'latest.yml') {
+        continue
+      }
+      const remoteName = toGithubAssetName(asset.name)
+      const stagedPath = path.join(stageDir, remoteName)
+      stageFileForUpload(asset.filePath, stagedPath)
+      stagedFiles.push({ stagedPath, remoteName, size: asset.size })
+    }
+
+    if (fs.existsSync(meta.versionJsonPath)) {
+      const stat = fs.statSync(meta.versionJsonPath)
+      if (stat.isFile() && stat.size > 0) {
+        const stagedPath = path.join(stageDir, 'version.json')
+        stageFileForUpload(meta.versionJsonPath, stagedPath)
+        stagedFiles.push({ stagedPath, remoteName: 'version.json', size: stat.size })
+      }
+    }
+
+    const latestYmlAsset = meta.assets.find((item) => item.name === 'latest.yml')
+    if (latestYmlAsset) {
+      const stagedPath = path.join(stageDir, 'latest.yml')
+      stageFileForUpload(latestYmlAsset.filePath, stagedPath)
+      stagedFiles.push({ stagedPath, remoteName: 'latest.yml', size: latestYmlAsset.size })
+    }
+
+    console.log(`\n[阿里云] 正在批量上传 ${stagedFiles.length} 个产物到 ${targetHost}:${remoteDir}/ ...`)
+    for (const item of stagedFiles) {
+      console.log(`  - ${item.remoteName} (${formatBytes(item.size)})`)
+    }
+
+    try {
+      await runProcessCommand('scp', [
+        ...scpArgs,
+        ...stagedFiles.map((item) => item.stagedPath),
+        `${targetHost}:${remoteDir}/`
+      ])
+    } catch (err) {
+      const baseMsg = err instanceof Error ? err.message : String(err)
+      throw new Error(
+        `${baseMsg}（请确认服务器目录 ${remoteDir} 已提前创建且当前 SSH 用户有写入权限）`
+      )
+    }
+
+    console.log('[阿里云] 所有更新产物上传完成')
+  } finally {
+    fs.rmSync(stageDir, { recursive: true, force: true })
+  }
+
+  const publicBase = String(config.aliyunPublicUrl || '').trim().replace(/\/+$/, '')
+  return publicBase ? `${publicBase}/latest.yml` : `${remoteDir}/latest.yml`
+}
+
 async function main() {
   const options = parseArgs(process.argv.slice(2))
   const config = getConfig()
+  const hasAliyunConfig = Boolean(config.aliyunSshHost)
   const enableGithub = options.only === 'all' || options.only === 'github'
   const enableGitee = options.only === 'all' || options.only === 'gitee'
+  const enableAliyun = options.only === 'aliyun' || (options.only === 'all' && hasAliyunConfig)
 
   const meta = readReleaseMetadata(options)
 
   console.log('========================================')
   console.log(`准备发布：${meta.title} (${meta.tag})`)
-  console.log(`目标平台：${[enableGithub ? 'GitHub' : '', enableGitee ? 'Gitee' : ''].filter(Boolean).join(' + ')}`)
+  console.log(
+    `目标平台：${[enableGithub ? 'GitHub' : '', enableGitee ? 'Gitee' : '', enableAliyun ? '阿里云 ECS' : ''].filter(Boolean).join(' + ')}`
+  )
+  if (options.only === 'all' && !hasAliyunConfig) {
+    console.log('提示：未配置 ALIYUN_SSH_HOST，本次跳过阿里云 ECS 上传')
+  }
   console.log('发布产物：')
   for (const asset of meta.assets) {
     console.log(`  - ${asset.name} (${formatBytes(asset.size)})`)
@@ -698,12 +839,15 @@ async function main() {
     }
   }
 
-  const missingTokens = []
-  if (enableGithub && !config.githubToken) missingTokens.push('GITHUB_TOKEN')
-  if (enableGitee && !config.giteeToken) missingTokens.push('GITEE_TOKEN')
+  const missingConfig = []
+  if (enableGithub && !config.githubToken) missingConfig.push('GITHUB_TOKEN')
+  if (enableGitee && !config.giteeToken) missingConfig.push('GITEE_TOKEN')
+  if (enableAliyun && !config.aliyunSshHost) missingConfig.push('ALIYUN_SSH_HOST')
+  if (enableAliyun && !config.aliyunSshUser) missingConfig.push('ALIYUN_SSH_USER')
+  if (enableAliyun && !config.aliyunRemoteDir) missingConfig.push('ALIYUN_REMOTE_DIR')
 
-  if (missingTokens.length > 0) {
-    const tip = `缺少令牌配置：${missingTokens.join(', ')}。请复制 .env.release.example 为 .env.release 并填入对应令牌。`
+  if (missingConfig.length > 0) {
+    const tip = `缺少配置：${missingConfig.join(', ')}。请复制 .env.release.example 为 .env.release 并填入对应配置。`
     if (options.dryRun) {
       console.warn(`[dry-run 提示] ${tip}`)
     } else {
@@ -741,12 +885,25 @@ async function main() {
     }
   }
 
+  if (enableAliyun) {
+    try {
+      results.aliyun = await publishToAliyun(meta, config)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      console.error(`\n${msg}`)
+      errors.push({ platform: 'aliyun', message: msg })
+    }
+  }
+
   console.log('\n================ 发布汇总 ================')
   if (results.github) {
     console.log(`GitHub 发布成功：${results.github}`)
   }
   if (results.gitee) {
     console.log(`Gitee  发布成功：${results.gitee}`)
+  }
+  if (results.aliyun) {
+    console.log(`阿里云 发布成功：${results.aliyun}`)
   }
   if (errors.length > 0) {
     for (const item of errors) {

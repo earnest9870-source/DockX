@@ -13,6 +13,7 @@
     "release:dry": "node scripts/release.mjs --dry-run",
     "release:github": "node scripts/release.mjs --only=github",
     "release:gitee": "node scripts/release.mjs --only=gitee",
+    "release:aliyun": "node scripts/release.mjs --only=aliyun",
     "release:sync-gitee": "node scripts/sync-github-to-gitee.mjs"
   },
   "dependencies": {

@@ -5,6 +5,8 @@ import type { UpdateSource, UpdateState } from '@shared/types'
 import { tm } from './i18n'
 import { getMainWindow, markAppQuitting } from './windowManager'
 
+const ALIYUN_UPDATE_URL = 'https://dockx.qymblog.top/releases/'
+const ALIYUN_VERSION_JSON_URL = 'https://dockx.qymblog.top/releases/version.json'
 const GITHUB_OWNER = 'earnest9870-source'
 const GITHUB_REPO = 'DockX'
 const GITHUB_RELEASE_URL = 'https://github.com/earnest9870-source/DockX/releases/latest'
@@ -12,6 +14,7 @@ const GITEE_RELEASE_URL = 'https://gitee.com/qym-studio/DockX/releases'
 const GITHUB_API_LATEST_URL = 'https://api.github.com/repos/earnest9870-source/DockX/releases/latest'
 const GITEE_VERSION_JSON_URL = 'https://gitee.com/qym-studio/DockX/raw/main/version.json'
 
+const ALIYUN_CHECK_TIMEOUT_MS = 10000
 const NATIVE_CHECK_TIMEOUT_MS = 14000
 const FALLBACK_HTTP_TIMEOUT_MS = 9000
 const PROGRESS_THROTTLE_MS = 150
@@ -22,10 +25,17 @@ const isPortable = Boolean(
 const isPackaged = app.isPackaged
 const supportsNativeUpdater = isPackaged && !isPortable
 
+type NativeUpdateChannel = 'aliyun-updater' | 'github-updater'
+
 let initialized = false
 let startupCheckScheduled = false
 let checkSessionId = 0
 let activeUpdaterSessionId: number | null = null
+let activeNativeChannel: NativeUpdateChannel = 'aliyun-updater'
+let downloadSessionSeq = 0
+let activeDownloadSessionId: number | null = null
+let downloadFallbackAttempted = false
+let isSwitchingDownloadSource = false
 let lastProgressBroadcastAt = 0
 
 let state: UpdateState = {
@@ -47,7 +57,7 @@ interface RemoteReleaseMeta {
   source: UpdateSource
 }
 
-interface GiteeVersionPayload {
+interface VersionJsonPayload {
   version?: unknown
   releaseDate?: unknown
   releaseNotes?: unknown
@@ -173,28 +183,90 @@ async function fetchJsonWithTimeout<T>(
   }
 }
 
-async function checkViaFallbackEndpoints(): Promise<RemoteReleaseMeta> {
-  let giteeError: unknown = null
+function configureNativeFeed(channel: NativeUpdateChannel): void {
+  activeNativeChannel = channel
+  if (channel === 'aliyun-updater') {
+    autoUpdater.setFeedURL({
+      provider: 'generic',
+      url: ALIYUN_UPDATE_URL
+    })
+    return
+  }
+  autoUpdater.setFeedURL({
+    provider: 'github',
+    owner: GITHUB_OWNER,
+    repo: GITHUB_REPO,
+    releaseType: 'release'
+  })
+}
+
+async function fetchAliyunReleaseNotes(
+  expectedVersion: string
+): Promise<{ releaseNotes?: string; releaseDate?: string }> {
   try {
-    const giteeData = await fetchJsonWithTimeout<GiteeVersionPayload>(
-      `${GITEE_VERSION_JSON_URL}?t=${Date.now()}`
+    const data = await fetchJsonWithTimeout<VersionJsonPayload>(
+      `${ALIYUN_VERSION_JSON_URL}?t=${Date.now()}`,
+      undefined,
+      5000
     )
-    const rawVersion = typeof giteeData.version === 'string' ? giteeData.version.trim() : ''
-    if (rawVersion) {
-      return {
-        version: rawVersion.replace(/^v/i, ''),
-        releaseNotes:
-          typeof giteeData.releaseNotes === 'string' ? giteeData.releaseNotes.trim() : undefined,
-        releaseDate:
-          typeof giteeData.releaseDate === 'string' ? giteeData.releaseDate.trim() : undefined,
-        githubReleaseUrl: toSafeHttpUrl(giteeData.githubReleaseUrl, GITHUB_RELEASE_URL),
-        giteeReleaseUrl: toSafeHttpUrl(giteeData.giteeReleaseUrl, GITEE_RELEASE_URL),
-        source: 'gitee-fallback'
-      }
+    const remoteVersion = typeof data.version === 'string' ? data.version.trim() : ''
+    if (!remoteVersion || compareSemver(remoteVersion, expectedVersion) !== 0) {
+      return {}
     }
-    giteeError = new Error(tm('mainErrors.giteeVersionMissing'))
-  } catch (err) {
-    giteeError = err
+    return {
+      releaseNotes:
+        typeof data.releaseNotes === 'string' ? data.releaseNotes.trim() || undefined : undefined,
+      releaseDate:
+        typeof data.releaseDate === 'string' ? data.releaseDate.trim() || undefined : undefined
+    }
+  } catch {
+    return {}
+  }
+}
+
+async function checkViaFallbackEndpoints(): Promise<RemoteReleaseMeta> {
+  const errors: string[] = []
+
+  const versionEndpoints: Array<{
+    label: string
+    url: string
+    source: UpdateSource
+    missingVersionKey: 'mainErrors.aliyunVersionMissing' | 'mainErrors.giteeVersionMissing'
+  }> = [
+    {
+      label: 'Aliyun',
+      url: ALIYUN_VERSION_JSON_URL,
+      source: 'aliyun-fallback',
+      missingVersionKey: 'mainErrors.aliyunVersionMissing'
+    },
+    {
+      label: 'Gitee',
+      url: GITEE_VERSION_JSON_URL,
+      source: 'gitee-fallback',
+      missingVersionKey: 'mainErrors.giteeVersionMissing'
+    }
+  ]
+
+  for (const endpoint of versionEndpoints) {
+    try {
+      const payload = await fetchJsonWithTimeout<VersionJsonPayload>(`${endpoint.url}?t=${Date.now()}`)
+      const rawVersion = typeof payload.version === 'string' ? payload.version.trim() : ''
+      if (rawVersion) {
+        return {
+          version: rawVersion.replace(/^v/i, ''),
+          releaseNotes:
+            typeof payload.releaseNotes === 'string' ? payload.releaseNotes.trim() : undefined,
+          releaseDate:
+            typeof payload.releaseDate === 'string' ? payload.releaseDate.trim() : undefined,
+          githubReleaseUrl: toSafeHttpUrl(payload.githubReleaseUrl, GITHUB_RELEASE_URL),
+          giteeReleaseUrl: toSafeHttpUrl(payload.giteeReleaseUrl, GITEE_RELEASE_URL),
+          source: endpoint.source
+        }
+      }
+      errors.push(`${endpoint.label}(${tm(endpoint.missingVersionKey)})`)
+    } catch (err) {
+      errors.push(`${endpoint.label}(${err instanceof Error ? err.message : String(err)})`)
+    }
   }
 
   try {
@@ -217,9 +289,8 @@ async function checkViaFallbackEndpoints(): Promise<RemoteReleaseMeta> {
       source: 'github-api'
     }
   } catch (ghErr) {
-    const firstMsg = giteeError instanceof Error ? giteeError.message : String(giteeError)
-    const secondMsg = ghErr instanceof Error ? ghErr.message : String(ghErr)
-    throw new Error(`Gitee(${firstMsg}) / GitHub(${secondMsg})`)
+    errors.push(`GitHub(${ghErr instanceof Error ? ghErr.message : String(ghErr)})`)
+    throw new Error(errors.join(' / '))
   }
 }
 
@@ -236,23 +307,20 @@ export function initAutoUpdater(): void {
   autoUpdater.autoDownload = false
   autoUpdater.autoInstallOnAppQuit = true
   autoUpdater.allowPrerelease = false
-  autoUpdater.setFeedURL({
-    provider: 'github',
-    owner: GITHUB_OWNER,
-    repo: GITHUB_REPO,
-    releaseType: 'release'
-  })
+  configureNativeFeed('aliyun-updater')
 
   autoUpdater.on('update-available', (info: UpdateInfo) => {
-    if (activeUpdaterSessionId !== checkSessionId) {
+    if (isSwitchingDownloadSource || activeUpdaterSessionId !== checkSessionId) {
       return
     }
+    const channel = activeNativeChannel
+    const formattedNotes = formatReleaseNotes(info.releaseNotes)
     setState({
       status: 'available',
       latestVersion: info.version,
-      releaseNotes: formatReleaseNotes(info.releaseNotes),
+      releaseNotes: formattedNotes,
       releaseDate: info.releaseDate,
-      source: 'github-updater',
+      source: channel,
       canAutoInstall: true,
       downloadPercent: undefined,
       transferredBytes: undefined,
@@ -262,10 +330,29 @@ export function initAutoUpdater(): void {
       errorMessage: undefined,
       lastCheckedAt: Date.now()
     })
+
+    if (channel === 'aliyun-updater' && !formattedNotes) {
+      const expectedVersion = info.version
+      void fetchAliyunReleaseNotes(expectedVersion).then((extra) => {
+        if (
+          (extra.releaseNotes || extra.releaseDate) &&
+          state.latestVersion === expectedVersion &&
+          state.source === 'aliyun-updater' &&
+          (state.status === 'available' ||
+            state.status === 'downloading' ||
+            state.status === 'downloaded')
+        ) {
+          setState({
+            releaseNotes: extra.releaseNotes || state.releaseNotes,
+            releaseDate: extra.releaseDate || state.releaseDate
+          })
+        }
+      })
+    }
   })
 
   autoUpdater.on('update-not-available', () => {
-    if (activeUpdaterSessionId !== checkSessionId) {
+    if (isSwitchingDownloadSource || activeUpdaterSessionId !== checkSessionId) {
       return
     }
     setState({
@@ -273,7 +360,7 @@ export function initAutoUpdater(): void {
       latestVersion: state.currentVersion,
       releaseNotes: undefined,
       releaseDate: undefined,
-      source: 'github-updater',
+      source: activeNativeChannel,
       canAutoInstall: false,
       downloadPercent: undefined,
       transferredBytes: undefined,
@@ -286,6 +373,9 @@ export function initAutoUpdater(): void {
   })
 
   autoUpdater.on('download-progress', (progress: ProgressInfo) => {
+    if (activeDownloadSessionId === null) {
+      return
+    }
     const now = Date.now()
     const percent = Math.min(100, Math.max(0, Math.round(progress.percent * 10) / 10))
     if (now - lastProgressBroadcastAt < PROGRESS_THROTTLE_MS && percent < 100) {
@@ -304,6 +394,8 @@ export function initAutoUpdater(): void {
   })
 
   autoUpdater.on('update-downloaded', (info: UpdateInfo) => {
+    activeDownloadSessionId = null
+    isSwitchingDownloadSource = false
     setState({
       status: 'downloaded',
       latestVersion: info.version,
@@ -317,19 +409,11 @@ export function initAutoUpdater(): void {
   })
 
   autoUpdater.on('error', () => {
-    if (state.status === 'downloading') {
-      setState({
-        status: 'error',
-        downloadPercent: undefined,
-        transferredBytes: undefined,
-        totalBytes: undefined,
-        bytesPerSecond: undefined,
-        errorCode: 'download_failed',
-        errorMessage: tm('mainErrors.updateDownloadFailed')
-      })
+    if (!isSwitchingDownloadSource && state.status === 'downloading' && activeDownloadSessionId !== null) {
+      void handleDownloadFailure(activeDownloadSessionId)
       return
     }
-    // checking 阶段由 checkForUpdates 统一捕获并走双源兜底，且忽略过期会话的迟来事件
+    // checking 阶段由 checkForUpdates 统一捕获并走兜底检测，且忽略过期会话的迟来事件
     if (state.status === 'checking' && activeUpdaterSessionId !== checkSessionId) {
       return
     }
@@ -340,14 +424,23 @@ export function getUpdateState(): UpdateState {
   return { ...state }
 }
 
-async function runNativeCheckWithTimeout(sessionId: number): Promise<boolean> {
+async function runNativeCheckWithTimeout(
+  sessionId: number,
+  channel: NativeUpdateChannel
+): Promise<boolean> {
   activeUpdaterSessionId = sessionId
+  configureNativeFeed(channel)
+  const timeoutMs =
+    channel === 'aliyun-updater' ? ALIYUN_CHECK_TIMEOUT_MS : NATIVE_CHECK_TIMEOUT_MS
+  const timeoutKey =
+    channel === 'aliyun-updater' ? 'mainErrors.aliyunCheckTimeout' : 'mainErrors.githubCheckTimeout'
+
   let timer: ReturnType<typeof setTimeout> | null = null
   try {
     const timeoutPromise = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
-        reject(new Error(tm('mainErrors.githubCheckTimeout')))
-      }, NATIVE_CHECK_TIMEOUT_MS)
+        reject(new Error(tm(timeoutKey)))
+      }, timeoutMs)
     })
     await Promise.race([autoUpdater.checkForUpdates(), timeoutPromise])
     return (
@@ -380,14 +473,17 @@ export async function checkForUpdates(options?: { manual?: boolean }): Promise<U
   })
 
   if (supportsNativeUpdater) {
-    try {
-      const handledByNative = await runNativeCheckWithTimeout(sessionId)
-      if (handledByNative) {
-        return getUpdateState()
+    const nativeChannels: NativeUpdateChannel[] = ['aliyun-updater', 'github-updater']
+    for (const channel of nativeChannels) {
+      try {
+        const handledByNative = await runNativeCheckWithTimeout(sessionId, channel)
+        if (handledByNative) {
+          return getUpdateState()
+        }
+      } catch {
+        activeUpdaterSessionId = null
+        // 当前原生通道失败或超时时，自动尝试下一个通道
       }
-    } catch {
-      activeUpdaterSessionId = null
-      // 原生 GitHub 更新检查失败或超时时，自动降级到双源兜底检测
     }
   }
 
@@ -448,6 +544,81 @@ export async function checkForUpdates(options?: { manual?: boolean }): Promise<U
   }
 }
 
+function markDownloadFailed(sessionId: number): void {
+  if (activeDownloadSessionId !== sessionId) {
+    return
+  }
+  activeDownloadSessionId = null
+  isSwitchingDownloadSource = false
+  setState({
+    status: 'error',
+    downloadPercent: undefined,
+    transferredBytes: undefined,
+    totalBytes: undefined,
+    bytesPerSecond: undefined,
+    errorCode: 'download_failed',
+    errorMessage: tm('mainErrors.updateDownloadFailed')
+  })
+}
+
+async function handleDownloadFailure(sessionId: number): Promise<void> {
+  if (activeDownloadSessionId !== sessionId || isSwitchingDownloadSource) {
+    return
+  }
+  if (downloadFallbackAttempted) {
+    markDownloadFailed(sessionId)
+    return
+  }
+
+  downloadFallbackAttempted = true
+  isSwitchingDownloadSource = true
+  const fallbackChannel: NativeUpdateChannel =
+    activeNativeChannel === 'aliyun-updater' ? 'github-updater' : 'aliyun-updater'
+  const timeoutMs =
+    fallbackChannel === 'aliyun-updater' ? ALIYUN_CHECK_TIMEOUT_MS : NATIVE_CHECK_TIMEOUT_MS
+  const timeoutKey =
+    fallbackChannel === 'aliyun-updater'
+      ? 'mainErrors.aliyunCheckTimeout'
+      : 'mainErrors.githubCheckTimeout'
+
+  let timer: ReturnType<typeof setTimeout> | null = null
+  try {
+    configureNativeFeed(fallbackChannel)
+    const timeoutPromise = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error(tm(timeoutKey)))
+      }, timeoutMs)
+    })
+    const checkResult = await Promise.race([autoUpdater.checkForUpdates(), timeoutPromise])
+    if (activeDownloadSessionId !== sessionId) {
+      return
+    }
+    const remoteVersion = checkResult?.updateInfo?.version
+    if (!remoteVersion || compareSemver(remoteVersion, state.currentVersion) <= 0) {
+      throw new Error('Fallback channel has no newer version')
+    }
+
+    isSwitchingDownloadSource = false
+    setState({
+      source: fallbackChannel,
+      downloadPercent: 0,
+      transferredBytes: 0,
+      totalBytes: undefined,
+      bytesPerSecond: 0
+    })
+    await autoUpdater.downloadUpdate()
+  } catch {
+    markDownloadFailed(sessionId)
+  } finally {
+    if (timer) {
+      clearTimeout(timer)
+    }
+    if (activeDownloadSessionId !== sessionId) {
+      isSwitchingDownloadSource = false
+    }
+  }
+}
+
 export async function downloadUpdate(): Promise<UpdateState> {
   if (!supportsNativeUpdater || !state.canAutoInstall) {
     throw new Error(tm('mainErrors.updateAutoUnsupported'))
@@ -459,7 +630,12 @@ export async function downloadUpdate(): Promise<UpdateState> {
     throw new Error(tm('mainErrors.updateNoneAvailable'))
   }
 
+  const sessionId = ++downloadSessionSeq
+  activeDownloadSessionId = sessionId
+  downloadFallbackAttempted = false
+  isSwitchingDownloadSource = false
   lastProgressBroadcastAt = 0
+
   setState({
     status: 'downloading',
     downloadPercent: 0,
@@ -471,17 +647,7 @@ export async function downloadUpdate(): Promise<UpdateState> {
   })
 
   void autoUpdater.downloadUpdate().catch(() => {
-    if (state.status === 'downloading') {
-      setState({
-        status: 'error',
-        downloadPercent: undefined,
-        transferredBytes: undefined,
-        totalBytes: undefined,
-        bytesPerSecond: undefined,
-        errorCode: 'download_failed',
-        errorMessage: tm('mainErrors.updateDownloadFailed')
-      })
-    }
+    void handleDownloadFailure(sessionId)
   })
 
   return getUpdateState()

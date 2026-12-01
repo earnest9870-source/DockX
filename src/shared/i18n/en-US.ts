@@ -68,6 +68,8 @@ export const enUS: I18nMessages = {
     giteeVersionMissing: 'Gitee version.json is missing a valid version',
     githubTagMissing: 'GitHub Releases is missing a valid tag_name',
     githubCheckTimeout: 'GitHub update check timed out',
+    aliyunCheckTimeout: 'CN mirror update check timed out',
+    aliyunVersionMissing: 'CN mirror version.json is missing a valid version',
     untitledBookmark: 'Untitled',
     otherBookmarks: 'Other Bookmarks'
   },
@@ -267,6 +269,8 @@ export const enUS: I18nMessages = {
     upToDate: 'Up to date',
     checkedAt: 'Checked at {time}',
     newVersionFound: 'Update v{version} available',
+    sourceAliyunUpdater: 'CN Mirror Updater',
+    sourceAliyunFallback: 'CN Mirror',
     sourceGithubUpdater: 'GitHub Updater',
     sourceGitee: 'Gitee Mirror',
     sourceGithubApi: 'GitHub Releases',

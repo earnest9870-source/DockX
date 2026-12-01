@@ -140,6 +140,12 @@ const isUpdateBusy = computed(
 )
 
 const updateSourceLabel = computed(() => {
+  if (props.updateState.source === 'aliyun-updater') {
+    return t('settings.sourceAliyunUpdater')
+  }
+  if (props.updateState.source === 'aliyun-fallback') {
+    return t('settings.sourceAliyunFallback')
+  }
   if (props.updateState.source === 'github-updater') {
     return t('settings.sourceGithubUpdater')
   }

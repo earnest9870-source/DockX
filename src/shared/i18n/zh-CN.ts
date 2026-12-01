@@ -66,6 +66,8 @@ export const zhCN = {
     giteeVersionMissing: 'Gitee version.json 缺少有效版本号',
     githubTagMissing: 'GitHub Releases 缺少有效 tag_name',
     githubCheckTimeout: '检查 GitHub 更新超时',
+    aliyunCheckTimeout: '检查国内加速源更新超时',
+    aliyunVersionMissing: '国内加速源 version.json 缺少有效版本号',
     untitledBookmark: '未命名书签',
     otherBookmarks: '其他书签'
   },
@@ -265,6 +267,8 @@ export const zhCN = {
     upToDate: '已是最新版本',
     checkedAt: '检查于 {time}',
     newVersionFound: '发现新版本 v{version}',
+    sourceAliyunUpdater: '国内加速更新',
+    sourceAliyunFallback: '国内加速源',
     sourceGithubUpdater: 'GitHub 自动更新',
     sourceGitee: 'Gitee 通道',
     sourceGithubApi: 'GitHub Releases',

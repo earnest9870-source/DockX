@@ -138,7 +138,12 @@ export type UpdateStatus =
   | 'downloaded'
   | 'error'
 
-export type UpdateSource = 'github-updater' | 'github-api' | 'gitee-fallback'
+export type UpdateSource =
+  | 'aliyun-updater'
+  | 'aliyun-fallback'
+  | 'github-updater'
+  | 'github-api'
+  | 'gitee-fallback'
 
 export interface UpdateState {
   status: UpdateStatus
