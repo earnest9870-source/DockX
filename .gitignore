@@ -30,6 +30,7 @@ yarn-error.log*
 .env
 .env.local
 .env.*.local
+.env.release
 
 # 编辑器与操作系统文件
 .idea/

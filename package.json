@@ -1,6 +1,6 @@
 {
   "name": "dockx",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "macOS style Windows minimalist desktop workbench and tabbed lightweight browser built with Electron, Vue 3 and TypeScript",
   "license": "MIT",
@@ -8,7 +8,12 @@
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
-    "pack:win": "electron-vite build && electron-builder --win"
+    "pack:win": "electron-vite build && electron-builder --win",
+    "release": "node scripts/release.mjs",
+    "release:dry": "node scripts/release.mjs --dry-run",
+    "release:github": "node scripts/release.mjs --only=github",
+    "release:gitee": "node scripts/release.mjs --only=gitee",
+    "release:sync-gitee": "node scripts/sync-github-to-gitee.mjs"
   },
   "dependencies": {
     "electron-updater": "^6.8.11",

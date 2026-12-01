@@ -1,0 +1,138 @@
+name: DockX 双平台云端打包与发布
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: '执行模式'
+        required: true
+        default: 'sync-gitee-only'
+        type: choice
+        options:
+          - sync-gitee-only
+          - full-release
+      tag:
+        description: '指定版本号标签（如 v1.1.0；留空则同步模式取最新 Release，打包模式取 package.json）'
+        required: false
+        default: ''
+        type: string
+      force_upload:
+        description: '是否强制覆盖远端已存在的同名附件'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: 云端打包并双发 (GitHub + Gitee)
+    if: github.event_name == 'push' || inputs.mode == 'full-release'
+    runs-on: windows-latest
+    steps:
+      - name: 检出仓库代码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 安装 Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: 移除国内镜像 .npmrc 并安装依赖
+        shell: pwsh
+        run: |
+          if (Test-Path ".npmrc") { Remove-Item ".npmrc" -Force }
+          npm ci
+
+      - name: 构建并打包 Windows 安装包与便携版
+        shell: pwsh
+        run: npm run pack:win
+
+      - name: 同步标签到 Gitee 仓库
+        if: env.GITEE_TOKEN != ''
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "${{ inputs.tag }}".Trim() }
+          if (-not $tag) {
+            $pkg = Get-Content "package.json" -Raw | ConvertFrom-Json
+            $tag = "v$($pkg.version)"
+          }
+          $localTag = git tag -l $tag
+          if (-not $localTag) {
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag $tag
+          }
+          $auth = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("oauth2:$env:GITEE_TOKEN"))
+          git -c "http.https://gitee.com/.extraheader=Authorization: Basic $auth" push https://gitee.com/qym-studio/DockX.git HEAD:main --tags
+
+      - name: 发布到 GitHub Releases 与 Gitee 发行版
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        shell: pwsh
+        run: |
+          $argsList = @("scripts/release.mjs", "--skip-tag", "--skip-version-sync")
+          if (-not $env:GITEE_TOKEN) {
+            Write-Host "未检测到 GITEE_TOKEN Secret，本次仅发布到 GitHub"
+            $argsList += "--only=github"
+          }
+          if ("${{ inputs.force_upload }}" -eq "true") {
+            $argsList += "--force"
+          }
+          node @argsList
+
+  sync-gitee-only:
+    name: 将已有 GitHub Release 同步到 Gitee
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'sync-gitee-only'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出仓库代码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 安装 Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 校验并同步标签到 Gitee
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        shell: bash
+        run: |
+          if [ -z "$GITEE_TOKEN" ]; then
+            echo "错误：请先在 GitHub 仓库 Settings -> Secrets -> Actions 中添加 GITEE_TOKEN"
+            exit 1
+          fi
+          TARGET_TAG="${{ inputs.tag }}"
+          if [ -n "$TARGET_TAG" ]; then
+            AUTH=$(printf "oauth2:%s" "$GITEE_TOKEN" | base64 -w 0)
+            git -c "http.https://gitee.com/.extraheader=Authorization: Basic $AUTH" push https://gitee.com/qym-studio/DockX.git "refs/tags/${TARGET_TAG}:refs/tags/${TARGET_TAG}" || true
+          fi
+
+      - name: 从 GitHub 拉取并上传至 Gitee 发行版
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        shell: bash
+        run: |
+          ARGS=()
+          TARGET_TAG="${{ inputs.tag }}"
+          if [ -n "$TARGET_TAG" ]; then
+            ARGS+=("--tag=${TARGET_TAG}")
+          fi
+          if [ "${{ inputs.force_upload }}" = "true" ]; then
+            ARGS+=("--force")
+          fi
+          node scripts/sync-github-to-gitee.mjs "${ARGS[@]}"
