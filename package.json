@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "macOS Launchpad style local desktop workbench built with Electron, Vue 3 and TypeScript",
+  "license": "MIT",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",

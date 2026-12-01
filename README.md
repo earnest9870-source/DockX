@@ -49,3 +49,7 @@ local-workbench/
 ├── electron.vite.config.ts
 └── electron-builder.yml
 ```
+
+## 开源协议
+
+本项目采用 [MIT License](./LICENSE) 开源，允许自由使用、修改与分发（需保留原版权声明）。
