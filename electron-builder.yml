@@ -20,6 +20,10 @@ win:
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
+  installerLanguages:
+    - zh_CN
+    - en_US
+  displayLanguageSelector: false
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
   installerHeaderIcon: build/icon.ico

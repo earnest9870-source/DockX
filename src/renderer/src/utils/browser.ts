@@ -2,8 +2,6 @@ import type { BookmarkNode, SearchEngineId } from '@shared/types'
 
 export interface SearchEngineMeta {
   id: SearchEngineId
-  name: string
-  placeholder: string
   homeUrl: string
   buildUrl: (query: string) => string
 }
@@ -11,15 +9,11 @@ export interface SearchEngineMeta {
 export const SEARCH_ENGINES: Record<SearchEngineId, SearchEngineMeta> = {
   baidu: {
     id: 'baidu',
-    name: '百度',
-    placeholder: '百度一下，或直接输入网址访问（如 github.com）',
     homeUrl: 'https://www.baidu.com/',
     buildUrl: (query: string) => `https://www.baidu.com/s?wd=${encodeURIComponent(query)}`
   },
   google: {
     id: 'google',
-    name: 'Google',
-    placeholder: '在 Google 上搜索，或直接输入网址访问',
     homeUrl: 'https://www.google.com/',
     buildUrl: (query: string) => `https://www.google.com/search?q=${encodeURIComponent(query)}`
   }

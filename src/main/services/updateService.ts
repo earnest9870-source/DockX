@@ -2,6 +2,7 @@ import { app } from 'electron'
 import { autoUpdater, type ProgressInfo, type UpdateInfo } from 'electron-updater'
 import { IPC_CHANNELS } from '@shared/ipc'
 import type { UpdateSource, UpdateState } from '@shared/types'
+import { tm } from './i18n'
 import { getMainWindow, markAppQuitting } from './windowManager'
 
 const GITHUB_OWNER = 'earnest9870-source'
@@ -191,7 +192,7 @@ async function checkViaFallbackEndpoints(): Promise<RemoteReleaseMeta> {
         source: 'gitee-fallback'
       }
     }
-    giteeError = new Error('Gitee version.json 缺少有效版本号')
+    giteeError = new Error(tm('mainErrors.giteeVersionMissing'))
   } catch (err) {
     giteeError = err
   }
@@ -203,7 +204,7 @@ async function checkViaFallbackEndpoints(): Promise<RemoteReleaseMeta> {
     })
     const rawTag = typeof ghData.tag_name === 'string' ? ghData.tag_name.trim() : ''
     if (!rawTag) {
-      throw new Error('GitHub Releases 缺少有效 tag_name')
+      throw new Error(tm('mainErrors.githubTagMissing'))
     }
     return {
       version: rawTag.replace(/^v/i, ''),
@@ -257,6 +258,7 @@ export function initAutoUpdater(): void {
       transferredBytes: undefined,
       totalBytes: undefined,
       bytesPerSecond: undefined,
+      errorCode: undefined,
       errorMessage: undefined,
       lastCheckedAt: Date.now()
     })
@@ -277,6 +279,7 @@ export function initAutoUpdater(): void {
       transferredBytes: undefined,
       totalBytes: undefined,
       bytesPerSecond: undefined,
+      errorCode: undefined,
       errorMessage: undefined,
       lastCheckedAt: Date.now()
     })
@@ -295,6 +298,7 @@ export function initAutoUpdater(): void {
       transferredBytes: progress.transferred,
       totalBytes: progress.total,
       bytesPerSecond: progress.bytesPerSecond,
+      errorCode: undefined,
       errorMessage: undefined
     })
   })
@@ -307,6 +311,7 @@ export function initAutoUpdater(): void {
       releaseDate: info.releaseDate || state.releaseDate,
       downloadPercent: 100,
       canAutoInstall: true,
+      errorCode: undefined,
       errorMessage: undefined
     })
   })
@@ -319,8 +324,8 @@ export function initAutoUpdater(): void {
         transferredBytes: undefined,
         totalBytes: undefined,
         bytesPerSecond: undefined,
-        errorMessage:
-          '应用内下载更新失败，可能是直连 GitHub 网络波动，请点击下方按钮前往 Gitee 或 GitHub 手动下载。'
+        errorCode: 'download_failed',
+        errorMessage: tm('mainErrors.updateDownloadFailed')
       })
       return
     }
@@ -341,7 +346,7 @@ async function runNativeCheckWithTimeout(sessionId: number): Promise<boolean> {
   try {
     const timeoutPromise = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
-        reject(new Error('检查 GitHub 更新超时'))
+        reject(new Error(tm('mainErrors.githubCheckTimeout')))
       }, NATIVE_CHECK_TIMEOUT_MS)
     })
     await Promise.race([autoUpdater.checkForUpdates(), timeoutPromise])
@@ -370,6 +375,7 @@ export async function checkForUpdates(options?: { manual?: boolean }): Promise<U
   const sessionId = ++checkSessionId
   setState({
     status: 'checking',
+    errorCode: undefined,
     errorMessage: undefined
   })
 
@@ -402,6 +408,7 @@ export async function checkForUpdates(options?: { manual?: boolean }): Promise<U
         transferredBytes: undefined,
         totalBytes: undefined,
         bytesPerSecond: undefined,
+        errorCode: undefined,
         errorMessage: undefined,
         lastCheckedAt: Date.now()
       })
@@ -420,6 +427,7 @@ export async function checkForUpdates(options?: { manual?: boolean }): Promise<U
       transferredBytes: undefined,
       totalBytes: undefined,
       bytesPerSecond: undefined,
+      errorCode: undefined,
       errorMessage: undefined,
       lastCheckedAt: Date.now()
     })
@@ -427,12 +435,14 @@ export async function checkForUpdates(options?: { manual?: boolean }): Promise<U
     if (!manual) {
       return setState({
         status: 'idle',
+        errorCode: undefined,
         errorMessage: undefined
       })
     }
     return setState({
       status: 'error',
-      errorMessage: '检查更新失败，请检查网络连接或手动访问 Gitee / GitHub 查看最新版',
+      errorCode: 'check_failed',
+      errorMessage: tm('mainErrors.updateCheckFailed'),
       lastCheckedAt: Date.now()
     })
   }
@@ -440,13 +450,13 @@ export async function checkForUpdates(options?: { manual?: boolean }): Promise<U
 
 export async function downloadUpdate(): Promise<UpdateState> {
   if (!supportsNativeUpdater || !state.canAutoInstall) {
-    throw new Error('当前运行模式不支持应用内自动下载更新，请前往 Gitee 或 GitHub 下载最新安装包')
+    throw new Error(tm('mainErrors.updateAutoUnsupported'))
   }
   if (state.status === 'downloading') {
     return getUpdateState()
   }
   if (state.status !== 'available') {
-    throw new Error('当前没有可下载的新版本，请先检查更新')
+    throw new Error(tm('mainErrors.updateNoneAvailable'))
   }
 
   lastProgressBroadcastAt = 0
@@ -456,6 +466,7 @@ export async function downloadUpdate(): Promise<UpdateState> {
     transferredBytes: 0,
     totalBytes: undefined,
     bytesPerSecond: 0,
+    errorCode: undefined,
     errorMessage: undefined
   })
 
@@ -467,8 +478,8 @@ export async function downloadUpdate(): Promise<UpdateState> {
         transferredBytes: undefined,
         totalBytes: undefined,
         bytesPerSecond: undefined,
-        errorMessage:
-          '应用内下载更新失败，可能是直连 GitHub 网络波动，请点击下方按钮前往 Gitee 或 GitHub 手动下载。'
+        errorCode: 'download_failed',
+        errorMessage: tm('mainErrors.updateDownloadFailed')
       })
     }
   })
@@ -478,7 +489,7 @@ export async function downloadUpdate(): Promise<UpdateState> {
 
 export function installDownloadedUpdate(): boolean {
   if (!supportsNativeUpdater || state.status !== 'downloaded') {
-    throw new Error('暂无已下载完成的更新包，请先检查并下载更新')
+    throw new Error(tm('mainErrors.updateNoneDownloaded'))
   }
   markAppQuitting()
   setImmediate(() => {

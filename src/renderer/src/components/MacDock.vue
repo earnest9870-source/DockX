@@ -9,6 +9,9 @@ import type {
 } from '@shared/types'
 import { findBookmarkById } from '@/utils/browser'
 import { countBookmarkUrls, getGradientBySeed, getMonogram } from '@/utils/favicon'
+import { useI18n } from '@/composables/useI18n'
+
+const { t } = useI18n()
 
 interface ResolvedDockEntry {
   dock: DockShortcutItem
@@ -166,7 +169,7 @@ function getAppDirectoryPreview(app: AppItem): LocalDirectoryPreview | undefined
               : 'bg-slate-800/95 text-white border border-white/15'
           "
         >
-          全部工具与书签
+          {{ t('dock.launchpad') }}
         </span>
         <button
           type="button"
@@ -204,7 +207,7 @@ function getAppDirectoryPreview(app: AppItem): LocalDirectoryPreview | undefined
               : 'bg-slate-800/95 text-white border border-white/15'
           "
         >
-          内置浏览器
+          {{ t('dock.browser') }}
         </span>
         <button
           type="button"
@@ -407,7 +410,7 @@ function getAppDirectoryPreview(app: AppItem): LocalDirectoryPreview | undefined
               : 'bg-slate-800/95 text-white border border-white/15'
           "
         >
-          管理 Dock 图标
+          {{ t('dock.manageDock') }}
         </span>
         <button
           type="button"
@@ -436,7 +439,7 @@ function getAppDirectoryPreview(app: AppItem): LocalDirectoryPreview | undefined
               : 'bg-slate-800/95 text-white border border-white/15'
           "
         >
-          工作台设置
+          {{ t('dock.settings') }}
         </span>
         <button
           type="button"

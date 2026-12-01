@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type {
   AppItem,
+  AppLanguage,
   AppSettings,
   BookmarkNode,
   DockShortcutItem,
@@ -10,11 +11,13 @@ import type {
   SearchEngineId,
   WorkbenchData
 } from '@shared/types'
+import { tm } from './i18n'
 
 const DATA_VERSION = 1
 const DATA_FILENAME = 'workbench-data.json'
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  language: 'zh-CN',
   globalShortcut: 'Alt+Space',
   autoStart: false,
   hideAfterLaunch: false,
@@ -69,7 +72,13 @@ function normalizeSettings(raw: unknown): AppSettings {
       ? raw.defaultSearchEngine
       : DEFAULT_SETTINGS.defaultSearchEngine
 
+  const language: AppLanguage =
+    raw.language === 'zh-CN' || raw.language === 'en-US' || raw.language === 'system'
+      ? raw.language
+      : DEFAULT_SETTINGS.language
+
   return {
+    language,
     globalShortcut:
       typeof raw.globalShortcut === 'string' && raw.globalShortcut.trim()
         ? raw.globalShortcut.trim()
@@ -227,9 +236,9 @@ export function saveWorkbenchData(
 export async function exportDataToFile(win: BrowserWindow | null): Promise<string | null> {
   const current = await loadWorkbenchData()
   const dialogOptions: Electron.SaveDialogOptions = {
-    title: '导出 DockX 配置',
+    title: tm('dialogs.exportTitle'),
     defaultPath: `dockx-backup-${new Date().toISOString().slice(0, 10)}.json`,
-    filters: [{ name: 'JSON 配置文件', extensions: ['json'] }]
+    filters: [{ name: tm('dialogs.jsonFilterName'), extensions: ['json'] }]
   }
   const result = win
     ? await dialog.showSaveDialog(win, dialogOptions)
@@ -246,9 +255,9 @@ export async function importDataFromFile(
   win: BrowserWindow | null
 ): Promise<WorkbenchData | null> {
   const dialogOptions: Electron.OpenDialogOptions = {
-    title: '导入工作台配置',
+    title: tm('dialogs.importTitle'),
     properties: ['openFile'],
-    filters: [{ name: 'JSON 配置文件', extensions: ['json'] }]
+    filters: [{ name: tm('dialogs.jsonFilterName'), extensions: ['json'] }]
   }
   const result = win
     ? await dialog.showOpenDialog(win, dialogOptions)
@@ -264,7 +273,7 @@ export async function importDataFromFile(
     !isObject(parsed) ||
     (!Array.isArray(parsed.apps) && !Array.isArray(parsed.bookmarks) && !Array.isArray(parsed.presets))
   ) {
-    throw new Error('所选 JSON 文件不是有效的工作台备份配置')
+    throw new Error(tm('mainErrors.invalidBackupJson'))
   }
 
   const normalized = normalizeWorkbenchData(parsed)

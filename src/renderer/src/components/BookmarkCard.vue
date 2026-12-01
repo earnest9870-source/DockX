@@ -2,12 +2,15 @@
 import { computed, ref, watch } from 'vue'
 import { Globe } from 'lucide-vue-next'
 import type { BookmarkNode, IconSizeMode } from '@shared/types'
+import { useI18n } from '@/composables/useI18n'
 import {
   countBookmarkUrls,
   getGradientBySeed,
   getHostname,
   getMonogram
 } from '@/utils/favicon'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   node: BookmarkNode
@@ -66,7 +69,7 @@ function handleClick(): void {
           ? 'hover:bg-white/60 active:scale-95'
           : 'hover:bg-white/10 active:scale-95'
     ]"
-    :title="props.node.type === 'url' ? `${props.node.title}\n${props.node.url}` : `${props.node.title} (${folderCount} 项)`"
+    :title="props.node.type === 'url' ? `${props.node.title}\n${props.node.url}` : `${props.node.title} (${t('common.itemsCount', { count: folderCount })})`"
     @click="handleClick"
     @contextmenu.prevent="emit('contextmenu', $event, props.node)"
   >

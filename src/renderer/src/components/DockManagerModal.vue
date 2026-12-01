@@ -2,7 +2,10 @@
 import { computed, ref, watch } from 'vue'
 import { Check, Folder, Globe, Search, X } from 'lucide-vue-next'
 import type { AppItem, BookmarkNode, DockShortcutItem } from '@shared/types'
+import { useI18n } from '@/composables/useI18n'
 import { fuzzyMatchText } from '@/utils/favicon'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   open: boolean
@@ -57,13 +60,14 @@ const filteredBookmarks = computed(() =>
     >
       <div class="mb-4 flex items-center justify-between">
         <div>
-          <h2 class="text-base font-semibold">管理底部 Dock 快捷图标</h2>
+          <h2 class="text-base font-semibold">{{ t('dockManager.title') }}</h2>
           <p class="mt-0.5 text-xs opacity-65">
-            勾选常用软件、本地文件夹或书签，固定到首页底部悬浮栏
+            {{ t('dockManager.subtitle') }}
           </p>
         </div>
         <button
           type="button"
+          :title="t('common.close')"
           class="rounded-lg p-1.5 transition hover:bg-white/15"
           @click="emit('close')"
         >
@@ -83,12 +87,13 @@ const filteredBookmarks = computed(() =>
         <input
           v-model="query"
           type="text"
-          placeholder="搜索要固定到底部 Dock 的软件或书签..."
+          :placeholder="t('dockManager.searchPlaceholder')"
           class="w-full bg-transparent outline-none"
         />
         <button
           v-if="query"
           type="button"
+          :title="t('common.clear')"
           class="rounded p-0.5 opacity-60 hover:opacity-100"
           @click="query = ''"
         >
@@ -99,14 +104,14 @@ const filteredBookmarks = computed(() =>
       <div class="launchpad-scroll flex-1 space-y-5 overflow-y-auto pr-1">
         <section>
           <div class="mb-2 text-xs font-semibold uppercase tracking-wider opacity-60">
-            本地软件与文件夹 ({{ filteredApps.length }})
+            {{ t('dockManager.appsSection') }} ({{ filteredApps.length }})
           </div>
           <div
             v-if="filteredApps.length === 0"
             class="rounded-2xl border border-dashed py-6 text-center text-xs opacity-60"
             :class="props.isLightTheme ? 'border-slate-300' : 'border-white/15'"
           >
-            暂无匹配的本地软件或文件夹
+            {{ t('dockManager.emptyApps') }}
           </div>
           <div v-else class="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <button
@@ -151,14 +156,14 @@ const filteredBookmarks = computed(() =>
 
         <section>
           <div class="mb-2 text-xs font-semibold uppercase tracking-wider opacity-60">
-            常用网站与书签文件夹 ({{ filteredBookmarks.length }})
+            {{ t('dockManager.bookmarksSection') }} ({{ filteredBookmarks.length }})
           </div>
           <div
             v-if="filteredBookmarks.length === 0"
             class="rounded-2xl border border-dashed py-6 text-center text-xs opacity-60"
             :class="props.isLightTheme ? 'border-slate-300' : 'border-white/15'"
           >
-            暂无匹配的书签项目
+            {{ t('dockManager.emptyBookmarks') }}
           </div>
           <div v-else class="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <button
@@ -210,7 +215,7 @@ const filteredBookmarks = computed(() =>
           class="rounded-xl bg-sky-500 px-5 py-2 text-xs font-semibold text-white shadow transition hover:bg-sky-400 active:scale-95"
           @click="emit('close')"
         >
-          完成
+          {{ t('common.done') }}
         </button>
       </div>
     </div>

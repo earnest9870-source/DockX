@@ -13,6 +13,7 @@ import {
   X
 } from 'lucide-vue-next'
 import type {
+  AppLanguage,
   AppSettings,
   BrowserProfileInfo,
   IconSizeMode,
@@ -20,6 +21,7 @@ import type {
   ThemeMode,
   UpdateState
 } from '@shared/types'
+import { useI18n } from '@/composables/useI18n'
 
 const props = defineProps<{
   open: boolean
@@ -32,6 +34,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   close: []
+  changeLanguage: [language: AppLanguage]
   saveSettings: [partial: Partial<AppSettings>]
   syncBookmarks: [path?: string]
   detectProfiles: []
@@ -43,6 +46,8 @@ const emit = defineEmits<{
   installUpdate: []
   openReleaseUrl: [url: string]
 }>()
+
+const { t } = useI18n()
 
 const draft = reactive<AppSettings>({
   ...props.settings
@@ -87,22 +92,33 @@ function handleShortcutKeyDown(e: KeyboardEvent): void {
   recordingShortcut.value = false
 }
 
-const themeOptions: Array<{ value: ThemeMode; label: string }> = [
-  { value: 'dark-glass', label: '深空毛玻璃' },
-  { value: 'aurora', label: '极光渐变' },
-  { value: 'light-glass', label: '浅色磨砂' }
-]
+const languageOptions = computed<Array<{ value: AppLanguage; label: string }>>(() => [
+  { value: 'zh-CN', label: t('settings.languageZh') },
+  { value: 'en-US', label: t('settings.languageEn') },
+  { value: 'system', label: t('settings.languageAuto') }
+])
 
-const sizeOptions: Array<{ value: IconSizeMode; label: string }> = [
-  { value: 'compact', label: '紧凑' },
-  { value: 'normal', label: '标准' },
-  { value: 'large', label: '大图标' }
-]
+const themeOptions = computed<Array<{ value: ThemeMode; label: string }>>(() => [
+  { value: 'dark-glass', label: t('settings.themeDarkGlass') },
+  { value: 'aurora', label: t('settings.themeAurora') },
+  { value: 'light-glass', label: t('settings.themeLightGlass') }
+])
 
-const searchEngineOptions: Array<{ value: SearchEngineId; label: string }> = [
-  { value: 'baidu', label: '百度' },
-  { value: 'google', label: 'Google' }
-]
+const sizeOptions = computed<Array<{ value: IconSizeMode; label: string }>>(() => [
+  { value: 'compact', label: t('settings.sizeCompact') },
+  { value: 'normal', label: t('settings.sizeNormal') },
+  { value: 'large', label: t('settings.sizeLarge') }
+])
+
+const searchEngineOptions = computed<Array<{ value: SearchEngineId; label: string }>>(() => [
+  { value: 'baidu', label: t('home.engineBaidu') },
+  { value: 'google', label: t('home.engineGoogle') }
+])
+
+function selectLanguage(lang: AppLanguage): void {
+  draft.language = lang
+  emit('changeLanguage', lang)
+}
 
 function handleClose(): void {
   emit('close')
@@ -114,9 +130,9 @@ function submitSettings(): void {
 
 const runtimeModeLabel = computed(() => {
   if (!props.updateState.isPackaged) {
-    return '开发模式'
+    return t('settings.modeDev')
   }
-  return props.updateState.isPortable ? '便携版' : '安装版'
+  return props.updateState.isPortable ? t('settings.modePortable') : t('settings.modeInstaller')
 })
 
 const isUpdateBusy = computed(
@@ -125,15 +141,25 @@ const isUpdateBusy = computed(
 
 const updateSourceLabel = computed(() => {
   if (props.updateState.source === 'github-updater') {
-    return 'GitHub 自动更新'
+    return t('settings.sourceGithubUpdater')
   }
   if (props.updateState.source === 'gitee-fallback') {
-    return 'Gitee 国内通道'
+    return t('settings.sourceGitee')
   }
   if (props.updateState.source === 'github-api') {
-    return 'GitHub Releases'
+    return t('settings.sourceGithubApi')
   }
   return ''
+})
+
+const updateErrorText = computed(() => {
+  if (props.updateState.errorCode === 'download_failed') {
+    return t('mainErrors.updateDownloadFailed')
+  }
+  if (props.updateState.errorCode === 'check_failed') {
+    return t('mainErrors.updateCheckFailed')
+  }
+  return props.updateState.errorMessage || t('settings.checkFailedFallback')
 })
 
 function formatBytes(bytes?: number): string {
@@ -178,9 +204,10 @@ function formatCheckedTime(ts?: number): string {
       "
     >
       <div class="mb-4 flex items-center justify-between">
-        <h2 class="text-base font-semibold">工作台设置</h2>
+        <h2 class="text-base font-semibold">{{ t('settings.title') }}</h2>
         <button
           type="button"
+          :title="t('common.close')"
           class="rounded-lg p-1.5 transition hover:bg-white/15"
           @click="handleClose"
         >
@@ -189,18 +216,42 @@ function formatCheckedTime(ts?: number): string {
       </div>
 
       <div class="launchpad-scroll flex-1 space-y-5 overflow-y-auto pr-1 text-sm">
-        <!-- 呼出与窗口行为 -->
+        <!-- 常规与语言 -->
         <section class="space-y-3">
-          <div class="text-xs font-semibold uppercase tracking-wider opacity-60">快捷键与交互</div>
+          <div class="text-xs font-semibold uppercase tracking-wider opacity-60">
+            {{ t('settings.secGeneral') }}
+          </div>
+
+          <div class="flex items-center justify-between gap-4">
+            <span class="font-medium">{{ t('settings.language') }}</span>
+            <div class="flex gap-1.5">
+              <button
+                v-for="opt in languageOptions"
+                :key="opt.value"
+                type="button"
+                class="whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs transition"
+                :class="
+                  draft.language === opt.value
+                    ? 'border-sky-500 bg-sky-500/20 text-sky-400 font-semibold'
+                    : props.isLightTheme
+                      ? 'border-slate-300'
+                      : 'border-white/15 opacity-75'
+                "
+                @click="selectLanguage(opt.value)"
+              >
+                {{ opt.label }}
+              </button>
+            </div>
+          </div>
 
           <div class="flex items-center justify-between gap-4">
             <div>
-              <div class="font-medium">全局呼出快捷键</div>
-              <div class="text-xs opacity-65">在任意软件界面按此组合键即可显示或隐藏工作台</div>
+              <div class="font-medium">{{ t('settings.globalShortcut') }}</div>
+              <div class="text-xs opacity-65">{{ t('settings.globalShortcutDesc') }}</div>
             </div>
             <div class="flex items-center gap-2">
               <input
-                :value="recordingShortcut ? '请按下组合键...' : draft.globalShortcut"
+                :value="recordingShortcut ? t('settings.recordingShortcut') : draft.globalShortcut"
                 readonly
                 class="w-40 cursor-pointer rounded-xl border px-3 py-1.5 text-center text-xs font-mono outline-none"
                 :class="[
@@ -215,47 +266,49 @@ function formatCheckedTime(ts?: number): string {
             </div>
           </div>
 
-          <label class="flex cursor-pointer items-center justify-between">
+          <label class="flex cursor-pointer items-center justify-between gap-4">
             <div>
-              <div class="font-medium">开机自启动</div>
-              <div class="text-xs opacity-65">登录 Windows 后自动在后台托盘运行</div>
+              <div class="font-medium">{{ t('settings.autoStart') }}</div>
+              <div class="text-xs opacity-65">{{ t('settings.autoStartDesc') }}</div>
             </div>
-            <input v-model="draft.autoStart" type="checkbox" class="h-4 w-4 accent-sky-500" />
+            <input v-model="draft.autoStart" type="checkbox" class="h-4 w-4 shrink-0 accent-sky-500" />
           </label>
 
-          <label class="flex cursor-pointer items-center justify-between">
+          <label class="flex cursor-pointer items-center justify-between gap-4">
             <div>
-              <div class="font-medium">启动本地软件后自动隐藏到托盘</div>
-              <div class="text-xs opacity-65">点击软件图标启动后自动收起工作台</div>
+              <div class="font-medium">{{ t('settings.hideAfterLaunch') }}</div>
+              <div class="text-xs opacity-65">{{ t('settings.hideAfterLaunchDesc') }}</div>
             </div>
-            <input v-model="draft.hideAfterLaunch" type="checkbox" class="h-4 w-4 accent-sky-500" />
+            <input v-model="draft.hideAfterLaunch" type="checkbox" class="h-4 w-4 shrink-0 accent-sky-500" />
           </label>
 
-          <label class="flex cursor-pointer items-center justify-between">
+          <label class="flex cursor-pointer items-center justify-between gap-4">
             <div>
-              <div class="font-medium">打开浏览器书签后自动隐藏到托盘</div>
-              <div class="text-xs opacity-65">关闭时打开网页不会将工作台收进托盘</div>
+              <div class="font-medium">{{ t('settings.hideAfterBookmarkOpen') }}</div>
+              <div class="text-xs opacity-65">{{ t('settings.hideAfterBookmarkOpenDesc') }}</div>
             </div>
-            <input v-model="draft.hideAfterBookmarkOpen" type="checkbox" class="h-4 w-4 accent-sky-500" />
+            <input v-model="draft.hideAfterBookmarkOpen" type="checkbox" class="h-4 w-4 shrink-0 accent-sky-500" />
           </label>
 
-          <label class="flex cursor-pointer items-center justify-between">
+          <label class="flex cursor-pointer items-center justify-between gap-4">
             <div>
-              <div class="font-medium">失去焦点时自动隐藏</div>
-              <div class="text-xs opacity-65">点击桌面其他区域时自动收起至托盘</div>
+              <div class="font-medium">{{ t('settings.hideOnBlur') }}</div>
+              <div class="text-xs opacity-65">{{ t('settings.hideOnBlurDesc') }}</div>
             </div>
-            <input v-model="draft.hideOnBlur" type="checkbox" class="h-4 w-4 accent-sky-500" />
+            <input v-model="draft.hideOnBlur" type="checkbox" class="h-4 w-4 shrink-0 accent-sky-500" />
           </label>
         </section>
 
         <!-- 浏览与搜索 -->
         <section class="space-y-3 border-t pt-4" :class="props.isLightTheme ? 'border-slate-200' : 'border-white/10'">
-          <div class="text-xs font-semibold uppercase tracking-wider opacity-60">浏览与搜索</div>
+          <div class="text-xs font-semibold uppercase tracking-wider opacity-60">
+            {{ t('settings.secBrowser') }}
+          </div>
 
           <label class="flex cursor-pointer items-center justify-between gap-4">
             <div>
-              <div class="font-medium">网页与搜索默认在内置浏览器中打开</div>
-              <div class="text-xs opacity-65">开启后在工作台内以多标签浏览；关闭后将调用系统默认浏览器打开</div>
+              <div class="font-medium">{{ t('settings.builtInBrowser') }}</div>
+              <div class="text-xs opacity-65">{{ t('settings.builtInBrowserDesc') }}</div>
             </div>
             <input
               v-model="draft.openLinksInBuiltInBrowser"
@@ -264,14 +317,14 @@ function formatCheckedTime(ts?: number): string {
             />
           </label>
 
-          <div class="flex items-center justify-between">
-            <span class="font-medium">默认搜索引擎</span>
+          <div class="flex items-center justify-between gap-4">
+            <span class="font-medium">{{ t('settings.defaultSearchEngine') }}</span>
             <div class="flex gap-1.5">
               <button
                 v-for="opt in searchEngineOptions"
                 :key="opt.value"
                 type="button"
-                class="rounded-xl border px-3 py-1.5 text-xs transition"
+                class="whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs transition"
                 :class="
                   draft.defaultSearchEngine === opt.value
                     ? 'border-sky-500 bg-sky-500/20 text-sky-400 font-semibold'
@@ -289,16 +342,18 @@ function formatCheckedTime(ts?: number): string {
 
         <!-- 外观 -->
         <section class="space-y-3 border-t pt-4" :class="props.isLightTheme ? 'border-slate-200' : 'border-white/10'">
-          <div class="text-xs font-semibold uppercase tracking-wider opacity-60">外观主题</div>
+          <div class="text-xs font-semibold uppercase tracking-wider opacity-60">
+            {{ t('settings.secAppearance') }}
+          </div>
 
-          <div class="flex items-center justify-between">
-            <span class="font-medium">背景风格</span>
+          <div class="flex items-center justify-between gap-4">
+            <span class="font-medium">{{ t('settings.theme') }}</span>
             <div class="flex gap-1.5">
               <button
                 v-for="opt in themeOptions"
                 :key="opt.value"
                 type="button"
-                class="rounded-xl border px-3 py-1.5 text-xs transition"
+                class="whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs transition"
                 :class="
                   draft.theme === opt.value
                     ? 'border-sky-500 bg-sky-500/20 text-sky-400 font-semibold'
@@ -313,14 +368,14 @@ function formatCheckedTime(ts?: number): string {
             </div>
           </div>
 
-          <div class="flex items-center justify-between">
-            <span class="font-medium">图标尺寸</span>
+          <div class="flex items-center justify-between gap-4">
+            <span class="font-medium">{{ t('settings.iconSize') }}</span>
             <div class="flex gap-1.5">
               <button
                 v-for="opt in sizeOptions"
                 :key="opt.value"
                 type="button"
-                class="rounded-xl border px-3 py-1.5 text-xs transition"
+                class="whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs transition"
                 :class="
                   draft.iconSize === opt.value
                     ? 'border-sky-500 bg-sky-500/20 text-sky-400 font-semibold'
@@ -339,13 +394,15 @@ function formatCheckedTime(ts?: number): string {
         <!-- 浏览器书签源 -->
         <section class="space-y-3 border-t pt-4" :class="props.isLightTheme ? 'border-slate-200' : 'border-white/10'">
           <div class="flex items-center justify-between">
-            <div class="text-xs font-semibold uppercase tracking-wider opacity-60">浏览器书签源</div>
+            <div class="text-xs font-semibold uppercase tracking-wider opacity-60">
+              {{ t('settings.secBookmarks') }}
+            </div>
             <button
               type="button"
               class="text-xs text-sky-400 hover:underline"
               @click="emit('detectProfiles')"
             >
-              重新扫描本机浏览器
+              {{ t('settings.rescanBrowsers') }}
             </button>
           </div>
 
@@ -372,7 +429,7 @@ function formatCheckedTime(ts?: number): string {
             <input
               v-model="draft.bookmarksPath"
               type="text"
-              placeholder="Chrome / Edge Bookmarks 文件路径"
+              :placeholder="t('settings.bookmarksPathPlaceholder')"
               class="flex-1 rounded-xl border px-3 py-2 text-xs outline-none"
               :class="
                 props.isLightTheme
@@ -383,12 +440,12 @@ function formatCheckedTime(ts?: number): string {
             <button
               type="button"
               :disabled="props.syncingBookmarks"
-              class="flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-medium transition hover:bg-sky-500/20"
+              class="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border px-3 py-2 text-xs font-medium transition hover:bg-sky-500/20"
               :class="props.isLightTheme ? 'border-slate-300' : 'border-white/15'"
               @click="emit('syncBookmarks', draft.bookmarksPath)"
             >
               <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': props.syncingBookmarks }" />
-              <span>立即同步</span>
+              <span>{{ t('settings.syncNow') }}</span>
             </button>
           </div>
         </section>
@@ -397,7 +454,9 @@ function formatCheckedTime(ts?: number): string {
         <section class="space-y-3 border-t pt-4" :class="props.isLightTheme ? 'border-slate-200' : 'border-white/10'">
           <div class="flex items-center justify-between gap-3">
             <div class="flex items-center gap-2">
-              <span class="text-xs font-semibold uppercase tracking-wider opacity-60">关于与软件更新</span>
+              <span class="text-xs font-semibold uppercase tracking-wider opacity-60">
+                {{ t('settings.secAbout') }}
+              </span>
               <span class="font-mono text-xs font-semibold">DockX v{{ props.updateState.currentVersion }}</span>
               <span
                 class="rounded-md px-1.5 py-0.5 text-[10px] font-medium"
@@ -414,7 +473,7 @@ function formatCheckedTime(ts?: number): string {
             <button
               type="button"
               :disabled="isUpdateBusy"
-              class="flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition hover:bg-sky-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+              class="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs font-medium transition hover:bg-sky-500/20 disabled:cursor-not-allowed disabled:opacity-50"
               :class="props.isLightTheme ? 'border-slate-300' : 'border-white/15'"
               @click="emit('checkUpdate')"
             >
@@ -422,7 +481,7 @@ function formatCheckedTime(ts?: number): string {
                 class="h-3.5 w-3.5"
                 :class="{ 'animate-spin': props.updateState.status === 'checking' }"
               />
-              <span>{{ props.updateState.status === 'checking' ? '正在检查...' : '检查更新' }}</span>
+              <span>{{ props.updateState.status === 'checking' ? t('settings.checking') : t('settings.checkUpdate') }}</span>
             </button>
           </div>
 
@@ -437,10 +496,10 @@ function formatCheckedTime(ts?: number): string {
           >
             <div class="flex items-center gap-2">
               <CheckCircle2 class="h-4 w-4 shrink-0" />
-              <span>当前已是最新版本</span>
+              <span>{{ t('settings.upToDate') }}</span>
             </div>
             <span v-if="props.updateState.lastCheckedAt" class="opacity-75">
-              检查于 {{ formatCheckedTime(props.updateState.lastCheckedAt) }}
+              {{ t('settings.checkedAt', { time: formatCheckedTime(props.updateState.lastCheckedAt) }) }}
             </span>
           </div>
 
@@ -456,7 +515,7 @@ function formatCheckedTime(ts?: number): string {
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1.5 font-semibold text-sky-400">
                 <ArrowUpCircle class="h-4 w-4 shrink-0" />
-                <span>发现新版本 v{{ props.updateState.latestVersion }}</span>
+                <span>{{ t('settings.newVersionFound', { version: props.updateState.latestVersion ?? '' }) }}</span>
               </div>
               <span v-if="updateSourceLabel" class="text-[11px] opacity-70">{{ updateSourceLabel }}</span>
             </div>
@@ -473,7 +532,7 @@ function formatCheckedTime(ts?: number): string {
               v-if="!props.updateState.canAutoInstall"
               class="text-[11px] opacity-75"
             >
-              当前为便携版或走国内兜底通道，请前往发行版页面下载最新安装包覆盖或替换。
+              {{ t('settings.manualDownloadHint') }}
             </div>
 
             <div class="flex flex-wrap items-center gap-2 pt-0.5">
@@ -484,7 +543,7 @@ function formatCheckedTime(ts?: number): string {
                 @click="emit('downloadUpdate')"
               >
                 <Download class="h-3.5 w-3.5" />
-                <span>立即下载更新</span>
+                <span>{{ t('settings.downloadNow') }}</span>
               </button>
               <button
                 type="button"
@@ -493,7 +552,7 @@ function formatCheckedTime(ts?: number): string {
                 @click="emit('openReleaseUrl', props.updateState.giteeReleaseUrl)"
               >
                 <ExternalLink class="h-3.5 w-3.5" />
-                <span>前往 Gitee 下载</span>
+                <span>Gitee</span>
               </button>
               <button
                 type="button"
@@ -502,7 +561,7 @@ function formatCheckedTime(ts?: number): string {
                 @click="emit('openReleaseUrl', props.updateState.githubReleaseUrl)"
               >
                 <ExternalLink class="h-3.5 w-3.5" />
-                <span>前往 GitHub 下载</span>
+                <span>GitHub</span>
               </button>
             </div>
           </div>
@@ -517,7 +576,7 @@ function formatCheckedTime(ts?: number): string {
             "
           >
             <div class="flex items-center justify-between font-medium">
-              <span>正在下载 DockX v{{ props.updateState.latestVersion }}...</span>
+              <span>{{ t('settings.downloading', { version: props.updateState.latestVersion ?? '' }) }}</span>
               <span class="font-mono text-sky-400">{{ (props.updateState.downloadPercent ?? 0).toFixed(1) }}%</span>
             </div>
             <div
@@ -548,7 +607,7 @@ function formatCheckedTime(ts?: number): string {
           >
             <div class="flex items-center gap-2 font-medium">
               <CheckCircle2 class="h-4 w-4 shrink-0 text-emerald-400" />
-              <span>新版本 v{{ props.updateState.latestVersion }} 已下载完成</span>
+              <span>{{ t('settings.downloaded', { version: props.updateState.latestVersion ?? '' }) }}</span>
             </div>
             <button
               type="button"
@@ -556,7 +615,7 @@ function formatCheckedTime(ts?: number): string {
               @click="emit('installUpdate')"
             >
               <RotateCw class="h-3.5 w-3.5" />
-              <span>立即重启并安装</span>
+              <span>{{ t('settings.restartInstall') }}</span>
             </button>
           </div>
 
@@ -571,7 +630,7 @@ function formatCheckedTime(ts?: number): string {
           >
             <div class="flex items-start gap-2">
               <AlertCircle class="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-              <span>{{ props.updateState.errorMessage || '检查更新失败，请稍后重试' }}</span>
+              <span>{{ updateErrorText }}</span>
             </div>
             <div class="flex flex-wrap gap-2">
               <button
@@ -581,7 +640,7 @@ function formatCheckedTime(ts?: number): string {
                 @click="emit('openReleaseUrl', props.updateState.giteeReleaseUrl)"
               >
                 <ExternalLink class="h-3 w-3" />
-                <span>前往 Gitee</span>
+                <span>Gitee</span>
               </button>
               <button
                 type="button"
@@ -590,7 +649,7 @@ function formatCheckedTime(ts?: number): string {
                 @click="emit('openReleaseUrl', props.updateState.githubReleaseUrl)"
               >
                 <ExternalLink class="h-3 w-3" />
-                <span>前往 GitHub</span>
+                <span>GitHub</span>
               </button>
             </div>
           </div>
@@ -606,7 +665,7 @@ function formatCheckedTime(ts?: number): string {
               @click="emit('exportData')"
             >
               <Download class="h-3.5 w-3.5" />
-              <span>导出备份</span>
+              <span>{{ t('settings.exportBackup') }}</span>
             </button>
             <button
               type="button"
@@ -615,7 +674,7 @@ function formatCheckedTime(ts?: number): string {
               @click="emit('importData')"
             >
               <Upload class="h-3.5 w-3.5" />
-              <span>恢复备份</span>
+              <span>{{ t('settings.importBackup') }}</span>
             </button>
           </div>
 
@@ -625,7 +684,7 @@ function formatCheckedTime(ts?: number): string {
             @click="emit('quitApp')"
           >
             <Power class="h-3.5 w-3.5" />
-            <span>彻底退出软件</span>
+            <span>{{ t('settings.quitApp') }}</span>
           </button>
         </section>
       </div>
@@ -636,14 +695,14 @@ function formatCheckedTime(ts?: number): string {
           class="rounded-xl px-4 py-2 text-xs font-medium opacity-75 transition hover:opacity-100"
           @click="handleClose"
         >
-          关闭
+          {{ t('common.close') }}
         </button>
         <button
           type="button"
           class="rounded-xl bg-sky-500 px-5 py-2 text-xs font-semibold text-white shadow transition hover:bg-sky-400 active:scale-95"
           @click="submitSettings"
         >
-          保存设置
+          {{ t('settings.saveSettings') }}
         </button>
       </div>
     </div>

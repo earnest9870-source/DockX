@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { AppItem, IconSizeMode, LocalDirectoryPreview } from '@shared/types'
+import { useI18n } from '@/composables/useI18n'
 import { getGradientBySeed, getMonogram } from '@/utils/favicon'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   app: AppItem
@@ -44,7 +47,7 @@ const monogram = computed(() => getMonogram(props.app.name))
 
 const cardTitle = computed(() =>
   props.app.isDirectory
-    ? `${props.app.name} (${folderItemCount.value} 项)\n${props.app.targetPath}`
+    ? `${props.app.name} (${t('common.itemsCount', { count: folderItemCount.value })})\n${props.app.targetPath}`
     : `${props.app.name}\n${props.app.targetPath}`
 )
 

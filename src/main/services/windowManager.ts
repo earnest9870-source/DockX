@@ -12,6 +12,7 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 import { IPC_CHANNELS } from '@shared/ipc'
 import type { AppSettings } from '@shared/types'
+import { setMainLanguage, tm } from './i18n'
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
@@ -161,6 +162,7 @@ export function markAppQuitting(): void {
 
 export function updateRuntimeSettings(settings: AppSettings): void {
   currentSettings = settings
+  setMainLanguage(settings.language)
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.setBackgroundColor(getWindowBackgroundColor(settings.theme))
   }
@@ -229,6 +231,7 @@ export function toggleMaximizeMainWindow(): boolean {
 
 export function createMainWindow(settings: AppSettings): BrowserWindow {
   currentSettings = settings
+  setMainLanguage(settings.language)
   isWindowExpanded = false
   restoreBounds = null
   const primaryDisplay = screen.getPrimaryDisplay()
@@ -290,13 +293,13 @@ export function createMainWindow(settings: AppSettings): BrowserWindow {
 function buildTrayMenu(): Menu {
   return Menu.buildFromTemplate([
     {
-      label: '打开 DockX',
+      label: tm('tray.open'),
       click: () => {
         showAndFocusMainWindow()
       }
     },
     {
-      label: '开机自启',
+      label: tm('tray.autoStart'),
       type: 'checkbox',
       checked: currentSettings?.autoStart ?? false,
       click: (menuItem) => {
@@ -307,7 +310,7 @@ function buildTrayMenu(): Menu {
       }
     },
     {
-      label: '检查更新',
+      label: tm('tray.checkUpdate'),
       click: () => {
         showAndFocusMainWindow()
         if (mainWindow && !mainWindow.isDestroyed()) {
@@ -317,7 +320,7 @@ function buildTrayMenu(): Menu {
     },
     { type: 'separator' },
     {
-      label: '退出 DockX',
+      label: tm('tray.quit'),
       click: () => {
         isQuitting = true
         app.quit()
@@ -368,7 +371,7 @@ export function applyGlobalShortcut(shortcut: string): { ok: boolean; error?: st
     if (!registered) {
       return {
         ok: false,
-        error: `快捷键「${trimmed}」已被其他程序占用，请更换组合键`
+        error: tm('mainErrors.shortcutOccupied', { shortcut: trimmed })
       }
     }
     currentShortcut = trimmed
@@ -376,7 +379,10 @@ export function applyGlobalShortcut(shortcut: string): { ok: boolean; error?: st
   } catch (error) {
     return {
       ok: false,
-      error: `快捷键「${trimmed}」格式无效：${(error as Error).message}`
+      error: tm('mainErrors.shortcutInvalid', {
+        shortcut: trimmed,
+        message: (error as Error).message
+      })
     }
   }
 }

@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { BookmarkNode, BookmarkSource, BrowserProfileInfo } from '@shared/types'
+import { tm } from './i18n'
 
 interface ChromeRawNode {
   id?: string
@@ -53,7 +54,10 @@ function convertRawNodes(
     if (!node || typeof node !== 'object') {
       continue
     }
-    const title = typeof node.name === 'string' && node.name.trim() ? node.name.trim() : '未命名书签'
+    const title =
+      typeof node.name === 'string' && node.name.trim()
+        ? node.name.trim()
+        : tm('mainErrors.untitledBookmark')
     const idPrefix = `${source}-${node.id ?? crypto.randomUUID()}`
 
     if (node.type === 'folder') {
@@ -156,7 +160,11 @@ export async function parseChromeBookmarks(
   browser: 'chrome' | 'edge'
 ): Promise<BookmarkNode[]> {
   if (!bookmarksPath || !fs.existsSync(bookmarksPath)) {
-    throw new Error(`找不到书签文件：${bookmarksPath || '未配置路径'}`)
+    throw new Error(
+      tm('mainErrors.bookmarksNotFound', {
+        path: bookmarksPath || tm('mainErrors.bookmarksPathUnset')
+      })
+    )
   }
 
   const content = await fs.promises.readFile(bookmarksPath, 'utf-8')
@@ -167,7 +175,7 @@ export async function parseChromeBookmarks(
   if (otherChildren.length > 0) {
     barChildren.push({
       id: `${browser}-other-bookmarks`,
-      title: '其他书签',
+      title: tm('mainErrors.otherBookmarks'),
       type: 'folder',
       source: browser,
       children: otherChildren

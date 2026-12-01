@@ -27,7 +27,14 @@ import type {
   LocalDirectoryEntry,
   SearchEngineId
 } from '@shared/types'
-import { useWorkbenchStore, type WorkbenchTab } from '@/stores/workbench'
+import {
+  ALL_CATEGORY_KEY,
+  DEFAULT_CATEGORY_KEY,
+  normalizeCategoryKey,
+  useWorkbenchStore,
+  type WorkbenchTab
+} from '@/stores/workbench'
+import { useI18n } from '@/composables/useI18n'
 import {
   findBookmarkById,
   resolveAddressOrSearch,
@@ -53,6 +60,7 @@ import ToastContainer from '@/components/ToastContainer.vue'
 import appIconUrl from '@/assets/app-icon.png'
 
 const store = useWorkbenchStore()
+const { t } = useI18n()
 
 const headerRef = ref<InstanceType<typeof LaunchpadHeader> | null>(null)
 const homeSearchRef = ref<InstanceType<typeof HomeSearchBox> | null>(null)
@@ -113,8 +121,8 @@ const filteredApps = computed(() => {
   return store.apps.filter((item) => {
     if (
       !isSearching.value &&
-      store.selectedCategory !== '全部' &&
-      (item.category || '常用工具') !== store.selectedCategory
+      store.selectedCategory !== ALL_CATEGORY_KEY &&
+      normalizeCategoryKey(item.category) !== store.selectedCategory
     ) {
       return false
     }
@@ -147,7 +155,7 @@ const searchResultItems = computed(() => {
 
 const matchSummary = computed(() => {
   if (!isSearching.value) return ''
-  return `${searchResultItems.value.length} 项匹配`
+  return t('launchpad.matchCount', { count: searchResultItems.value.length })
 })
 
 watch(
@@ -157,12 +165,22 @@ watch(
   }
 )
 
-const tabs: Array<{ key: WorkbenchTab; label: string }> = [
-  { key: 'all', label: '全部工作台' },
-  { key: 'apps', label: '本地工具' },
-  { key: 'bookmarks', label: '浏览器书签' },
-  { key: 'presets', label: '一键场景组' }
-]
+const tabs = computed<Array<{ key: WorkbenchTab; label: string }>>(() => [
+  { key: 'all', label: t('launchpad.tabAll') },
+  { key: 'apps', label: t('launchpad.tabApps') },
+  { key: 'bookmarks', label: t('launchpad.tabBookmarks') },
+  { key: 'presets', label: t('launchpad.tabPresets') }
+])
+
+function getCategoryLabel(catKey: string): string {
+  if (catKey === ALL_CATEGORY_KEY) {
+    return t('common.all')
+  }
+  if (catKey === DEFAULT_CATEGORY_KEY) {
+    return t('common.defaultCategory')
+  }
+  return catKey
+}
 
 const gridColsClass = computed(() => {
   if (store.settings.iconSize === 'compact') {
@@ -230,8 +248,10 @@ function handleHomeSearch(query: string, engine: SearchEngineId): void {
 
 function openBuiltInBrowserView(): void {
   if (browserTabs.value.length === 0) {
-    const engineMeta = SEARCH_ENGINES[store.settings.defaultSearchEngine] ?? SEARCH_ENGINES.baidu
-    openInBuiltInBrowser(engineMeta.homeUrl, engineMeta.name)
+    const engineId = store.settings.defaultSearchEngine
+    const engineMeta = SEARCH_ENGINES[engineId] ?? SEARCH_ENGINES.baidu
+    const engineTitle = engineId === 'google' ? t('home.engineGoogle') : t('home.engineBaidu')
+    openInBuiltInBrowser(engineMeta.homeUrl, engineTitle)
     return
   }
   if (!activeBrowserTabId.value) {
@@ -246,8 +266,10 @@ function handleBrowserNewTab(url?: string): void {
     openInBuiltInBrowser(url)
     return
   }
-  const engineMeta = SEARCH_ENGINES[store.settings.defaultSearchEngine] ?? SEARCH_ENGINES.baidu
-  openInBuiltInBrowser(engineMeta.homeUrl, engineMeta.name)
+  const engineId = store.settings.defaultSearchEngine
+  const engineMeta = SEARCH_ENGINES[engineId] ?? SEARCH_ENGINES.baidu
+  const engineTitle = engineId === 'google' ? t('home.engineGoogle') : t('home.engineBaidu')
+  openInBuiltInBrowser(engineMeta.homeUrl, engineTitle)
 }
 
 function handleCloseBrowserTab(tabId: string): void {
@@ -337,37 +359,37 @@ function openEditPresetModal(preset: LaunchPreset): void {
 function showAppContextMenu(event: MouseEvent, app: AppItem): void {
   const pinned = store.isPinnedToDock('app', app.id)
   const dockToggleItem: ContextMenuItem = {
-    label: pinned ? '从底部 Dock 移除' : '固定到底部 Dock',
+    label: pinned ? t('contextMenu.unpinFromDock') : t('contextMenu.pinToDock'),
     action: () => toggleDockPin('app', app.id)
   }
 
   const items: ContextMenuItem[] = app.isDirectory
     ? [
         {
-          label: '在窗口中打开',
+          label: t('contextMenu.openInWindow'),
           action: () => {
             activeLocalFolder.value = app
           }
         },
         {
-          label: '在资源管理器中打开',
+          label: t('contextMenu.openInExplorer'),
           action: () => void store.openDirectoryExternal(app.targetPath)
         },
         {
-          label: '刷新文件夹内容',
+          label: t('contextMenu.refreshFolder'),
           action: () => void store.loadDirectoryPreviews(true)
         },
         dockToggleItem,
-        { label: '编辑工具信息', action: () => openEditAppModal(app) },
-        { label: '从工作台移除', danger: true, action: () => void store.deleteApp(app.id) }
+        { label: t('contextMenu.editApp'), action: () => openEditAppModal(app) },
+        { label: t('contextMenu.removeFromWorkbench'), danger: true, action: () => void store.deleteApp(app.id) }
       ]
     : [
-        { label: '立即启动', action: () => void store.launchAppItem(app) },
-        { label: '打开所在文件夹', action: () => void store.openAppFolder(app) },
-        { label: '重新提取图标', action: () => void store.refreshAppIcons([app.id]) },
+        { label: t('contextMenu.launchNow'), action: () => void store.launchAppItem(app) },
+        { label: t('contextMenu.openFileLocation'), action: () => void store.openAppFolder(app) },
+        { label: t('contextMenu.refreshIcon'), action: () => void store.refreshAppIcons([app.id]) },
         dockToggleItem,
-        { label: '编辑工具信息', action: () => openEditAppModal(app) },
-        { label: '从工作台移除', danger: true, action: () => void store.deleteApp(app.id) }
+        { label: t('contextMenu.editApp'), action: () => openEditAppModal(app) },
+        { label: t('contextMenu.removeFromWorkbench'), danger: true, action: () => void store.deleteApp(app.id) }
       ]
 
   contextMenu.value = {
@@ -383,30 +405,31 @@ function showLocalEntryContextMenu(
   entry: LocalDirectoryEntry,
   openSubDir: () => void
 ): void {
-  const category = store.selectedCategory === '全部' ? '常用工具' : store.selectedCategory
+  const category =
+    store.selectedCategory === ALL_CATEGORY_KEY ? DEFAULT_CATEGORY_KEY : store.selectedCategory
   const items: ContextMenuItem[] = entry.isDirectory
     ? [
-        { label: '在窗口中打开', action: openSubDir },
+        { label: t('contextMenu.openInWindow'), action: openSubDir },
         {
-          label: '在资源管理器中打开',
+          label: t('contextMenu.openInExplorer'),
           action: () => void store.openDirectoryExternal(entry.targetPath)
         },
         {
-          label: '固定到主工作台',
+          label: t('contextMenu.pinToWorkbench'),
           action: () => void store.pinDirectoryEntryToWorkbench(entry, category)
         }
       ]
     : [
         {
-          label: '立即启动',
+          label: t('contextMenu.launchNow'),
           action: () => void store.launchDirectoryEntry(entry, activeLocalFolder.value?.id)
         },
         {
-          label: '打开所在位置',
+          label: t('contextMenu.openFileLocation'),
           action: () => void store.openPathInFolder(entry.originalPath)
         },
         {
-          label: '固定到主工作台',
+          label: t('contextMenu.pinToWorkbench'),
           action: () => void store.pinDirectoryEntryToWorkbench(entry, category)
         }
       ]
@@ -423,16 +446,18 @@ function showBookmarkContextMenu(event: MouseEvent, node: BookmarkNode): void {
   const items: ContextMenuItem[] = []
   if (node.type === 'url' && node.url) {
     items.push({
-      label: store.settings.openLinksInBuiltInBrowser ? '在内置浏览器中打开' : '在默认浏览器中打开',
+      label: store.settings.openLinksInBuiltInBrowser
+        ? t('contextMenu.openInBuiltIn')
+        : t('contextMenu.openInExternal'),
       action: () => openWebUrl(node.url!, node.title)
     })
     items.push({
-      label: '在系统默认浏览器中打开',
+      label: t('contextMenu.openInExternal'),
       action: () => void store.openBookmarkUrl(node.url!)
     })
   } else {
     items.push({
-      label: '打开文件夹',
+      label: t('contextMenu.openFolder'),
       action: () => {
         activeFolder.value = node
       }
@@ -441,11 +466,11 @@ function showBookmarkContextMenu(event: MouseEvent, node: BookmarkNode): void {
   const pinned = store.isPinnedToDock('bookmark', node.id)
   items.push(
     {
-      label: pinned ? '从底部 Dock 移除' : '固定到底部 Dock',
+      label: pinned ? t('contextMenu.unpinFromDock') : t('contextMenu.pinToDock'),
       action: () => toggleDockPin('bookmark', node.id)
     },
-    { label: '编辑名称 / 网址', action: () => openEditBookmarkModal(node) },
-    { label: '删除', danger: true, action: () => void store.deleteBookmark(node.id) }
+    { label: t('contextMenu.editBookmark'), action: () => openEditBookmarkModal(node) },
+    { label: t('common.delete'), danger: true, action: () => void store.deleteBookmark(node.id) }
   )
   contextMenu.value = {
     visible: true,
@@ -462,18 +487,18 @@ function showDockContextMenu(event: MouseEvent, dock: DockShortcutItem): void {
     if (app) {
       if (app.isDirectory) {
         items.push({
-          label: '在窗口中打开',
+          label: t('contextMenu.openInWindow'),
           action: () => {
             activeLocalFolder.value = app
           }
         })
         items.push({
-          label: '在资源管理器中打开',
+          label: t('contextMenu.openInExplorer'),
           action: () => void store.openDirectoryExternal(app.targetPath)
         })
       } else {
-        items.push({ label: '立即启动', action: () => void store.launchAppItem(app) })
-        items.push({ label: '打开所在位置', action: () => void store.openAppFolder(app) })
+        items.push({ label: t('contextMenu.launchNow'), action: () => void store.launchAppItem(app) })
+        items.push({ label: t('contextMenu.openFileLocation'), action: () => void store.openAppFolder(app) })
       }
     }
   } else {
@@ -481,18 +506,20 @@ function showDockContextMenu(event: MouseEvent, dock: DockShortcutItem): void {
     if (node) {
       if (node.type === 'folder') {
         items.push({
-          label: '打开书签文件夹',
+          label: t('contextMenu.openFolder'),
           action: () => {
             activeFolder.value = node
           }
         })
       } else if (node.url) {
         items.push({
-          label: '打开网页',
+          label: store.settings.openLinksInBuiltInBrowser
+            ? t('contextMenu.openInBuiltIn')
+            : t('contextMenu.openInExternal'),
           action: () => openWebUrl(node.url!, node.title)
         })
         items.push({
-          label: '在系统默认浏览器中打开',
+          label: t('contextMenu.openInExternal'),
           action: () => void store.openBookmarkUrl(node.url!)
         })
       }
@@ -500,7 +527,7 @@ function showDockContextMenu(event: MouseEvent, dock: DockShortcutItem): void {
   }
 
   items.push({
-    label: '从底部 Dock 移除',
+    label: t('contextMenu.unpinFromDock'),
     danger: true,
     action: () => void store.unpinFromDock(dock.kind, dock.refId)
   })
@@ -519,9 +546,9 @@ function showPresetContextMenu(event: MouseEvent, preset: LaunchPreset): void {
     x: event.clientX,
     y: event.clientY,
     items: [
-      { label: '一键全部启动', action: () => void store.launchPresetById(preset) },
-      { label: '编辑场景组', action: () => openEditPresetModal(preset) },
-      { label: '删除场景组', danger: true, action: () => void store.deletePreset(preset.id) }
+      { label: t('contextMenu.launchPresetAll'), action: () => void store.launchPresetById(preset) },
+      { label: t('contextMenu.editPreset'), action: () => openEditPresetModal(preset) },
+      { label: t('contextMenu.deletePreset'), danger: true, action: () => void store.deletePreset(preset.id) }
     ]
   }
 }
@@ -600,7 +627,8 @@ async function handleFileDrop(event: DragEvent): Promise<void> {
     }
   }
   if (paths.length > 0) {
-    const category = store.selectedCategory === '全部' ? '常用工具' : store.selectedCategory
+    const category =
+      store.selectedCategory === ALL_CATEGORY_KEY ? DEFAULT_CATEGORY_KEY : store.selectedCategory
     await store.addAppsByFilePaths(paths, category)
   }
 }
@@ -608,7 +636,8 @@ async function handleFileDrop(event: DragEvent): Promise<void> {
 async function handleDropFilesOnDock(filePaths: string[]): Promise<void> {
   dragCounter = 0
   isFileDragging.value = false
-  const category = store.selectedCategory === '全部' ? '常用工具' : store.selectedCategory
+  const category =
+    store.selectedCategory === ALL_CATEGORY_KEY ? DEFAULT_CATEGORY_KEY : store.selectedCategory
   await store.addAppsAndPinToDock(filePaths, category)
 }
 
@@ -808,8 +837,9 @@ onBeforeUnmount(() => {
         <div class="app-no-drag flex items-center gap-1.5">
           <button
             type="button"
-            title="打开全部工具与书签启动台"
-            class="flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition active:scale-95"
+            :title="t('launchpad.title')"
+            :aria-label="t('launchpad.title')"
+            class="rounded-xl border p-1.5 transition active:scale-95"
             :class="
               isLightTheme
                 ? 'bg-white/75 border-slate-300/70 text-slate-700 hover:bg-white'
@@ -817,17 +847,17 @@ onBeforeUnmount(() => {
             "
             @click="toggleLaunchpad"
           >
-            <LayoutGrid class="h-3.5 w-3.5" />
-            <span>启动台</span>
+            <LayoutGrid class="h-4 w-4" />
           </button>
 
           <button
             type="button"
             :title="
               store.hasPendingUpdate
-                ? `工作台设置（发现新版本 v${store.updateState.latestVersion ?? ''}）`
-                : '工作台设置'
+                ? t('launchpad.settingsUpdateTitle', { version: store.updateState.latestVersion ?? '' })
+                : t('launchpad.settingsTitle')
             "
+            :aria-label="t('launchpad.settingsTitle')"
             class="relative rounded-xl border p-1.5 transition active:scale-95"
             :class="
               isLightTheme
@@ -851,7 +881,7 @@ onBeforeUnmount(() => {
 
           <button
             type="button"
-            title="最小化到任务栏"
+            :title="t('window.minimize')"
             class="rounded-lg p-1.5 transition hover:bg-white/15"
             @click="void handleMinimizeWindow()"
           >
@@ -860,7 +890,7 @@ onBeforeUnmount(() => {
 
           <button
             type="button"
-            :title="isMaximized ? '还原窗口' : '全屏铺满'"
+            :title="isMaximized ? t('window.restore') : t('window.maximize')"
             class="rounded-lg p-1.5 transition hover:bg-white/15"
             @click="void handleToggleMaximize()"
           >
@@ -870,7 +900,7 @@ onBeforeUnmount(() => {
 
           <button
             type="button"
-            title="隐藏到系统托盘 (Esc)"
+            :title="t('window.hideToTray')"
             class="rounded-lg p-1.5 transition hover:bg-rose-500/80 hover:text-white"
             @click="void handleHideWindow()"
           >
@@ -881,7 +911,7 @@ onBeforeUnmount(() => {
 
       <div v-if="store.loading" class="flex flex-1 flex-col items-center justify-center gap-3 opacity-75">
         <Loader2 class="h-8 w-8 animate-spin text-sky-400" />
-        <p class="text-sm">正在加载 DockX...</p>
+        <p class="text-sm">{{ t('home.loadingApp') }}</p>
       </div>
 
       <HomeSearchBox
@@ -977,7 +1007,9 @@ onBeforeUnmount(() => {
         <div class="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            class="flex items-center gap-1.5 rounded-2xl border px-3 py-1.5 text-xs font-medium transition active:scale-95"
+            :title="t('launchpad.backHome')"
+            :aria-label="t('launchpad.backHome')"
+            class="flex items-center justify-center rounded-2xl border p-2 transition active:scale-95"
             :class="
               isLightTheme
                 ? 'bg-white/80 border-slate-300/70 text-slate-700 hover:bg-white'
@@ -985,8 +1017,7 @@ onBeforeUnmount(() => {
             "
             @click="launchpadOpen = false"
           >
-            <ArrowLeft class="h-3.5 w-3.5" />
-            <span>返回桌面</span>
+            <ArrowLeft class="h-4 w-4" />
           </button>
 
           <div
@@ -1041,7 +1072,7 @@ onBeforeUnmount(() => {
             "
             @click="store.selectedCategory = cat"
           >
-            {{ cat }}
+            {{ getCategoryLabel(cat) }}
           </button>
         </div>
       </div>
@@ -1053,7 +1084,7 @@ onBeforeUnmount(() => {
           class="flex h-full flex-col items-center justify-center gap-3 opacity-75"
         >
           <Loader2 class="h-8 w-8 animate-spin text-sky-400" />
-          <p class="text-sm">正在加载 DockX...</p>
+          <p class="text-sm">{{ t('home.loadingApp') }}</p>
         </div>
 
         <div
@@ -1066,7 +1097,7 @@ onBeforeUnmount(() => {
             class="mt-4 rounded-xl bg-rose-500 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-400"
             @click="void store.initialize()"
           >
-            重试加载
+            {{ t('common.retry') }}
           </button>
         </div>
 
@@ -1075,12 +1106,12 @@ onBeforeUnmount(() => {
             v-if="searchResultItems.length === 0"
             class="flex flex-col items-center justify-center py-20 opacity-65"
           >
-            <p class="text-sm">没有找到与「{{ store.searchQuery }}」匹配的工具或书签</p>
+            <p class="text-sm">{{ t('launchpad.noSearchResults', { query: store.searchQuery }) }}</p>
           </div>
 
           <template v-else>
             <div class="text-xs opacity-65">
-              使用方向键切换选中，按 <kbd class="rounded bg-white/15 px-1.5 py-0.5">Enter</kbd> 立即打开
+              {{ t('launchpad.searchNavHintPrefix') }}<kbd class="rounded bg-white/15 px-1.5 py-0.5">Enter</kbd> {{ t('launchpad.searchNavHintSuffix') }}
             </div>
             <div class="grid gap-3" :class="gridColsClass">
               <template
@@ -1105,7 +1136,7 @@ onBeforeUnmount(() => {
                 <BookmarkCard
                   v-else
                   :node="entry.node"
-                  :subtitle="entry.pathLabel"
+                  :subtitle="entry.pathLabel || t('common.bookmarksRoot')"
                   :icon-size="store.settings.iconSize"
                   :is-light-theme="isLightTheme"
                   :highlighted="idx === searchHighlightIndex"
@@ -1128,7 +1159,7 @@ onBeforeUnmount(() => {
             <div class="mb-3 flex items-center justify-between">
               <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-75">
                 <Sparkles class="h-3.5 w-3.5 text-amber-400" />
-                <span>一键场景组</span>
+                <span>{{ t('launchpad.sectionPresets') }}</span>
               </div>
               <button
                 type="button"
@@ -1137,7 +1168,7 @@ onBeforeUnmount(() => {
                 @click="openAddPresetModal"
               >
                 <Plus class="h-3.5 w-3.5" />
-                <span>新建场景组</span>
+                <span>{{ t('launchpad.newPreset') }}</span>
               </button>
             </div>
 
@@ -1146,7 +1177,7 @@ onBeforeUnmount(() => {
               class="rounded-3xl border border-dashed p-8 text-center text-xs opacity-70"
               :class="isLightTheme ? 'border-slate-300' : 'border-white/15'"
             >
-              可以将常用软件（如 IDE + 本地打印代理）和常用网页绑定为一个场景组，一键同时启动。
+              {{ t('launchpad.emptyPresets') }}
             </div>
 
             <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -1173,7 +1204,7 @@ onBeforeUnmount(() => {
                   <div class="min-w-0">
                     <div class="truncate text-sm font-semibold">{{ preset.name }}</div>
                     <div class="text-[11px] opacity-65">
-                      {{ preset.appIds.length }} 个工具 · {{ preset.urls.length }} 个网址
+                      {{ t('launchpad.presetSummary', { apps: preset.appIds.length, urls: preset.urls.length }) }}
                     </div>
                   </div>
                 </div>
@@ -1187,28 +1218,29 @@ onBeforeUnmount(() => {
             <div class="mb-3 flex items-center justify-between">
               <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-75">
                 <Layers class="h-3.5 w-3.5 text-sky-400" />
-                <span>本地工具 ({{ filteredApps.length }})</span>
+                <span>{{ t('launchpad.sectionApps') }} ({{ filteredApps.length }})</span>
               </div>
               <div class="flex items-center gap-2">
                 <button
                   v-if="store.apps.length > 0"
                   type="button"
+                  :title="t('launchpad.refreshIconsTitle')"
+                  :aria-label="t('launchpad.refreshIconsTitle')"
                   :disabled="store.refreshingIcons"
-                  class="flex items-center gap-1 rounded-xl border px-2.5 py-1 text-xs transition hover:bg-white/15"
+                  class="flex items-center justify-center rounded-xl border p-1.5 transition hover:bg-white/15"
                   :class="isLightTheme ? 'border-slate-300' : 'border-white/15'"
                   @click="void store.refreshAppIcons()"
                 >
                   <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': store.refreshingIcons }" />
-                  <span>刷新图标</span>
                 </button>
                 <button
                   type="button"
                   class="flex items-center gap-1 rounded-xl border px-2.5 py-1 text-xs transition hover:bg-white/15"
                   :class="isLightTheme ? 'border-slate-300' : 'border-white/15'"
-                  @click="void store.pickAndAddApps(store.selectedCategory === '全部' ? '常用工具' : store.selectedCategory)"
+                  @click="void store.pickAndAddApps(store.selectedCategory === ALL_CATEGORY_KEY ? DEFAULT_CATEGORY_KEY : store.selectedCategory)"
                 >
                   <Upload class="h-3.5 w-3.5" />
-                  <span>选择程序</span>
+                  <span>{{ t('launchpad.pickProgram') }}</span>
                 </button>
                 <button
                   type="button"
@@ -1217,7 +1249,7 @@ onBeforeUnmount(() => {
                   @click="openAddPresetModal"
                 >
                   <Sparkles class="h-3.5 w-3.5" />
-                  <span>新建场景组</span>
+                  <span>{{ t('launchpad.newPreset') }}</span>
                 </button>
               </div>
             </div>
@@ -1227,15 +1259,15 @@ onBeforeUnmount(() => {
               class="flex flex-col items-center justify-center rounded-3xl border border-dashed py-10 text-center"
               :class="isLightTheme ? 'border-slate-300 bg-white/40' : 'border-white/15 bg-white/5'"
             >
-              <p class="text-sm font-medium">把桌面快捷方式 (.lnk) 或 .exe 直接拖入窗口即可添加</p>
-              <p class="mt-1 text-xs opacity-65">也支持点击下方按钮浏览选择本地软件或文件夹</p>
+              <p class="text-sm font-medium">{{ t('launchpad.emptyAppsTitle') }}</p>
+              <p class="mt-1 text-xs opacity-65">{{ t('launchpad.emptyAppsDesc') }}</p>
               <div class="mt-4 flex gap-2.5">
                 <button
                   type="button"
                   class="rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-white shadow transition hover:bg-sky-400"
                   @click="void store.pickAndAddApps()"
                 >
-                  选择本地软件
+                  {{ t('launchpad.pickLocalApp') }}
                 </button>
                 <button
                   type="button"
@@ -1243,7 +1275,7 @@ onBeforeUnmount(() => {
                   :class="isLightTheme ? 'border-slate-300' : 'border-white/15'"
                   @click="openAddAppModal"
                 >
-                  手动填写路径
+                  {{ t('launchpad.manualPath') }}
                 </button>
               </div>
             </div>
@@ -1272,7 +1304,7 @@ onBeforeUnmount(() => {
             <div class="mb-3 flex items-center justify-between">
               <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-75">
                 <Bookmark class="h-3.5 w-3.5 text-emerald-400" />
-                <span>常用网站与书签文件夹 ({{ store.bookmarks.length }})</span>
+                <span>{{ t('launchpad.sectionBookmarks') }} ({{ store.bookmarks.length }})</span>
               </div>
               <div class="flex items-center gap-2">
                 <button
@@ -1282,7 +1314,7 @@ onBeforeUnmount(() => {
                   @click="openAddBookmarkModal('folder', null)"
                 >
                   <FolderPlus class="h-3.5 w-3.5" />
-                  <span>新建文件夹</span>
+                  <span>{{ t('launchpad.newFolder') }}</span>
                 </button>
                 <button
                   type="button"
@@ -1292,7 +1324,7 @@ onBeforeUnmount(() => {
                   @click="void store.syncBookmarks()"
                 >
                   <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': store.syncingBookmarks }" />
-                  <span>导入浏览器书签</span>
+                  <span>{{ t('launchpad.sync') }}</span>
                 </button>
               </div>
             </div>
@@ -1302,9 +1334,9 @@ onBeforeUnmount(() => {
               class="flex flex-col items-center justify-center rounded-3xl border border-dashed py-10 text-center"
               :class="isLightTheme ? 'border-slate-300 bg-white/40' : 'border-white/15 bg-white/5'"
             >
-              <p class="text-sm font-medium">尚未导入浏览器书签</p>
+              <p class="text-sm font-medium">{{ t('launchpad.emptyBookmarksTitle') }}</p>
               <p class="mt-1 text-xs opacity-65">
-                可一键读取本机 Chrome / Edge 书签栏（如项目常用、开发常用、AI工具箱等文件夹）
+                {{ t('launchpad.emptyBookmarksDesc') }}
               </p>
               <div class="mt-4 flex gap-2.5">
                 <button
@@ -1312,7 +1344,7 @@ onBeforeUnmount(() => {
                   class="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-white shadow transition hover:bg-emerald-400"
                   @click="void store.syncBookmarks()"
                 >
-                  一键同步 Chrome / Edge 书签
+                  {{ t('launchpad.syncBrowserBookmarks') }}
                 </button>
                 <button
                   type="button"
@@ -1320,7 +1352,7 @@ onBeforeUnmount(() => {
                   :class="isLightTheme ? 'border-slate-300' : 'border-white/15'"
                   @click="openAddBookmarkModal('url', null)"
                 >
-                  手动添加网址
+                  {{ t('launchpad.addUrlManual') }}
                 </button>
               </div>
             </div>
@@ -1351,8 +1383,8 @@ onBeforeUnmount(() => {
         class="flex flex-col items-center gap-3 rounded-3xl border-2 border-dashed border-sky-400 bg-slate-900/80 px-12 py-10 text-white shadow-glass"
       >
         <Upload class="h-10 w-10 text-sky-400" />
-        <div class="text-base font-semibold">松开鼠标，将快捷方式或程序添加到工作台</div>
-        <div class="text-xs text-slate-300">拖到底部 Dock 可直接固定快捷图标</div>
+        <div class="text-base font-semibold">{{ t('launchpad.dropTitle') }}</div>
+        <div class="text-xs text-slate-300">{{ t('launchpad.dropDesc') }}</div>
       </div>
     </div>
 
@@ -1426,6 +1458,7 @@ onBeforeUnmount(() => {
       :update-state="store.updateState"
       :is-light-theme="isLightTheme"
       @close="closeSettingsModal"
+      @change-language="(lang) => void store.setLanguage(lang)"
       @save-settings="void store.updateSettings($event)"
       @sync-bookmarks="void store.syncBookmarks($event)"
       @detect-profiles="void store.detectProfiles()"

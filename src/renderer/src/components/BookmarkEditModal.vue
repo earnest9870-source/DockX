@@ -2,6 +2,9 @@
 import { reactive, watch } from 'vue'
 import { X } from 'lucide-vue-next'
 import type { BookmarkNode } from '@shared/types'
+import { useI18n } from '@/composables/useI18n'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   open: boolean
@@ -75,10 +78,11 @@ function handleSubmit(): void {
     >
       <div class="mb-5 flex items-center justify-between">
         <h2 class="text-base font-semibold">
-          {{ props.editingNode ? '编辑书签' : '新增书签 / 目录' }}
+          {{ props.editingNode ? t('bookmarkModal.editTitle') : t('bookmarkModal.addTitle') }}
         </h2>
         <button
           type="button"
+          :title="t('common.close')"
           class="rounded-lg p-1.5 transition hover:bg-white/15"
           @click="emit('close')"
         >
@@ -100,7 +104,7 @@ function handleSubmit(): void {
             "
             @click="form.type = 'url'"
           >
-            常用网址
+            {{ t('bookmarkModal.typeUrl') }}
           </button>
           <button
             type="button"
@@ -114,17 +118,17 @@ function handleSubmit(): void {
             "
             @click="form.type = 'folder'"
           >
-            书签文件夹
+            {{ t('bookmarkModal.typeFolder') }}
           </button>
         </div>
 
         <div>
-          <label class="mb-1.5 block text-xs font-medium opacity-80">名称 *</label>
+          <label class="mb-1.5 block text-xs font-medium opacity-80">{{ t('bookmarkModal.nameLabel') }}</label>
           <input
             v-model="form.title"
             type="text"
             required
-            :placeholder="form.type === 'folder' ? '例如：AI 工具箱' : '例如：AutoDL 算力云'"
+            :placeholder="form.type === 'folder' ? t('bookmarkModal.folderPlaceholder') : t('bookmarkModal.urlTitlePlaceholder')"
             class="w-full rounded-xl border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-sky-500/50"
             :class="
               props.isLightTheme
@@ -135,7 +139,7 @@ function handleSubmit(): void {
         </div>
 
         <div v-if="form.type === 'url'">
-          <label class="mb-1.5 block text-xs font-medium opacity-80">网址 *</label>
+          <label class="mb-1.5 block text-xs font-medium opacity-80">{{ t('bookmarkModal.urlLabel') }}</label>
           <input
             v-model="form.url"
             type="text"
@@ -157,13 +161,13 @@ function handleSubmit(): void {
           class="rounded-xl px-4 py-2 text-xs font-medium opacity-75 transition hover:opacity-100"
           @click="emit('close')"
         >
-          取消
+          {{ t('common.cancel') }}
         </button>
         <button
           type="submit"
           class="rounded-xl bg-sky-500 px-5 py-2 text-xs font-semibold text-white shadow transition hover:bg-sky-400 active:scale-95"
         >
-          保存
+          {{ t('common.save') }}
         </button>
       </div>
     </form>

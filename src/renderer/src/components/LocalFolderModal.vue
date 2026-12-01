@@ -10,8 +10,11 @@ import {
   X
 } from 'lucide-vue-next'
 import type { AppItem, IconSizeMode, LocalDirectoryEntry } from '@shared/types'
+import { useI18n } from '@/composables/useI18n'
 import { useWorkbenchStore } from '@/stores/workbench'
 import { fuzzyMatchText, getGradientBySeed, getMonogram } from '@/utils/favicon'
+
+const { t } = useI18n()
 
 interface DirectoryCrumb {
   name: string
@@ -194,7 +197,7 @@ function refreshCurrentDirectory(): void {
                 : 'bg-white/10 text-slate-300'
             "
           >
-            {{ entries.length }} 项
+            {{ t('common.itemsCount', { count: entries.length }) }}
           </span>
         </div>
 
@@ -212,12 +215,13 @@ function refreshCurrentDirectory(): void {
             <input
               v-model="localQuery"
               type="text"
-              placeholder="筛选文件夹内软件..."
+              :placeholder="t('localFolderModal.filterPlaceholder')"
               class="w-32 bg-transparent text-xs outline-none placeholder:opacity-55 sm:w-40"
             />
             <button
               v-if="localQuery"
               type="button"
+              :title="t('common.clear')"
               class="rounded p-0.5 opacity-60 transition hover:opacity-100"
               @click="localQuery = ''"
             >
@@ -227,27 +231,30 @@ function refreshCurrentDirectory(): void {
 
           <button
             type="button"
+            :title="t('localFolderModal.refreshTitle')"
+            :aria-label="t('localFolderModal.refreshTitle')"
             :disabled="loading"
-            class="flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition hover:bg-white/15 disabled:opacity-50"
+            class="flex items-center justify-center rounded-xl border p-1.5 transition hover:bg-white/15 disabled:opacity-50"
             :class="props.isLightTheme ? 'border-slate-300' : 'border-white/15'"
             @click="refreshCurrentDirectory"
           >
-            <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': loading }" />
-            <span>刷新</span>
+            <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />
           </button>
 
           <button
             type="button"
-            class="flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition hover:bg-white/15"
+            :title="t('localFolderModal.openExternalTitle')"
+            :aria-label="t('localFolderModal.openExternalTitle')"
+            class="flex items-center justify-center rounded-xl border p-1.5 transition hover:bg-white/15"
             :class="props.isLightTheme ? 'border-slate-300' : 'border-white/15'"
             @click="emit('openExternal', currentCrumb.dirPath)"
           >
-            <FolderOpen class="h-3.5 w-3.5" />
-            <span>系统窗口打开</span>
+            <FolderOpen class="h-4 w-4" />
           </button>
 
           <button
             type="button"
+            :title="t('common.close')"
             class="rounded-xl p-1.5 transition hover:bg-white/15"
             @click="emit('close')"
           >
@@ -263,7 +270,7 @@ function refreshCurrentDirectory(): void {
           class="flex flex-col items-center justify-center gap-3 py-16 opacity-75"
         >
           <Loader2 class="h-7 w-7 animate-spin text-sky-400" />
-          <p class="text-sm">正在读取文件夹内容...</p>
+          <p class="text-sm">{{ t('localFolderModal.loading') }}</p>
         </div>
 
         <div
@@ -276,7 +283,7 @@ function refreshCurrentDirectory(): void {
             class="mt-4 rounded-xl bg-rose-500 px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-400"
             @click="loadDirectory(currentCrumb.dirPath, true)"
           >
-            重试
+            {{ t('common.retry') }}
           </button>
         </div>
 
@@ -284,14 +291,14 @@ function refreshCurrentDirectory(): void {
           v-else-if="entries.length === 0"
           class="flex flex-col items-center justify-center py-14 text-sm opacity-65"
         >
-          <p>此文件夹暂无可显示的项目</p>
+          <p>{{ t('localFolderModal.empty') }}</p>
         </div>
 
         <div
           v-else-if="filteredEntries.length === 0"
           class="flex flex-col items-center justify-center py-14 text-sm opacity-65"
         >
-          <p>没有找到与「{{ localQuery }}」匹配的项目</p>
+          <p>{{ t('localFolderModal.noMatch', { query: localQuery }) }}</p>
         </div>
 
         <div

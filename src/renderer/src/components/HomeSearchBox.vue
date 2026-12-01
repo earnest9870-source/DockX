@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ArrowRight, Globe, Search, X } from 'lucide-vue-next'
 import type { SearchEngineId } from '@shared/types'
-import { SEARCH_ENGINES } from '@/utils/browser'
+import { useI18n } from '@/composables/useI18n'
 
 const props = defineProps<{
   engine: SearchEngineId
@@ -16,12 +16,12 @@ const emit = defineEmits<{
   resumeBrowser: []
 }>()
 
+const { locale, t } = useI18n()
+
 const query = ref('')
 const inputRef = ref<HTMLInputElement | null>(null)
 const now = ref(new Date())
 let clockTimer: ReturnType<typeof setInterval> | null = null
-
-const currentMeta = computed(() => SEARCH_ENGINES[props.engine] ?? SEARCH_ENGINES.baidu)
 
 const timeText = computed(() => {
   const h = String(now.value.getHours()).padStart(2, '0')
@@ -30,10 +30,11 @@ const timeText = computed(() => {
 })
 
 const dateText = computed(() => {
-  const month = now.value.getMonth() + 1
-  const day = now.value.getDate()
-  const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
-  return `${month}月${day}日 ${weekdays[now.value.getDay()]}`
+  const options: Intl.DateTimeFormatOptions =
+    locale.value === 'zh-CN'
+      ? { month: 'long', day: 'numeric', weekday: 'long' }
+      : { weekday: 'short', month: 'short', day: 'numeric' }
+  return new Intl.DateTimeFormat(locale.value, options).format(now.value)
 })
 
 function switchEngine(next: SearchEngineId): void {
@@ -100,61 +101,70 @@ onBeforeUnmount(() => {
             : 'bg-slate-900/55 border-white/20 text-white focus-within:bg-slate-900/65 focus-within:ring-sky-400/45'
         "
       >
-        <!-- 百度 / Google 切换胶囊 -->
+        <!-- 百度 / Google 纯图标切换胶囊 -->
         <div
           class="flex shrink-0 items-center gap-1 rounded-2xl p-1"
           :class="props.isLightTheme ? 'bg-slate-200/70' : 'bg-black/25'"
         >
           <button
             type="button"
-            title="切换为百度搜索"
-            class="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition"
+            :title="t('home.switchToBaidu')"
+            :aria-label="t('home.switchToBaidu')"
+            class="flex h-8 w-8 items-center justify-center rounded-xl transition"
             :class="
               props.engine === 'baidu'
                 ? 'bg-sky-500 text-white shadow'
                 : props.isLightTheme
-                  ? 'text-slate-600 hover:text-slate-900'
-                  : 'text-slate-300 hover:text-white'
+                  ? 'text-slate-500 hover:bg-white/70 hover:text-slate-800'
+                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
             "
             @click="switchEngine('baidu')"
           >
-            <span
-              class="flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold"
-              :class="
-                props.engine === 'baidu'
-                  ? 'bg-white/20 text-white'
-                  : 'bg-sky-500/20 text-sky-400'
-              "
-            >
-              百
-            </span>
-            <span>百度</span>
+            <!-- 百度熊掌矢量图标 -->
+            <svg viewBox="0 0 24 24" fill="currentColor" class="h-4 w-4" aria-hidden="true">
+              <ellipse cx="6.2" cy="8.2" rx="1.75" ry="2.25" transform="rotate(-14 6.2 8.2)" />
+              <ellipse cx="10.1" cy="5.4" rx="1.7" ry="2.2" transform="rotate(-5 10.1 5.4)" />
+              <ellipse cx="14.2" cy="5.5" rx="1.7" ry="2.2" transform="rotate(6 14.2 5.5)" />
+              <ellipse cx="17.8" cy="8.4" rx="1.75" ry="2.2" transform="rotate(16 17.8 8.4)" />
+              <path
+                d="M12 10.2c-3.15 0-5.85 2.4-6.2 5.4-.28 2.4 1.35 4.2 3.55 4.2 1.05 0 1.9-.38 2.65-.38s1.6.38 2.65.38c2.2 0 3.83-1.8 3.55-4.2-.35-3-3.05-5.4-6.2-5.4Z"
+              />
+            </svg>
           </button>
 
           <button
             type="button"
-            title="切换为 Google 搜索"
-            class="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition"
+            :title="t('home.switchToGoogle')"
+            :aria-label="t('home.switchToGoogle')"
+            class="flex h-8 w-8 items-center justify-center rounded-xl transition"
             :class="
               props.engine === 'google'
                 ? 'bg-white text-slate-900 shadow'
                 : props.isLightTheme
-                  ? 'text-slate-600 hover:text-slate-900'
-                  : 'text-slate-300 hover:text-white'
+                  ? 'text-slate-500 hover:bg-white/70 hover:text-slate-800'
+                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
             "
             @click="switchEngine('google')"
           >
-            <span
-              class="flex h-4 w-4 items-center justify-center rounded-full text-[11px] font-bold"
-              :class="
-                props.engine === 'google'
-                  ? 'bg-gradient-to-br from-blue-500 via-rose-500 to-amber-400 text-white'
-                  : 'bg-white/15 text-slate-200'
-              "
-            >
-              G
-            </span>
-            <span>Google</span>
+            <!-- Google 矢量图标 -->
+            <svg viewBox="0 0 24 24" class="h-4 w-4" aria-hidden="true">
+              <path
+                fill="#4285F4"
+                d="M21.6 12.23c0-.72-.06-1.4-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-2 3.02v2.5h3.24c1.9-1.75 2.98-4.32 2.98-7.35Z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 22c2.7 0 4.96-.9 6.62-2.42l-3.24-2.5c-.9.6-2.04.96-3.38.96-2.6 0-4.8-1.75-5.58-4.12H3.07v2.58A10 10 0 0 0 12 22Z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M6.42 13.92A6 6 0 0 1 6.1 12c0-.66.11-1.3.32-1.92V7.5H3.07A10 10 0 0 0 2 12c0 1.61.39 3.14 1.07 4.5l3.35-2.58Z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12 5.96c1.47 0 2.79.5 3.83 1.5l2.87-2.87C16.95 2.97 14.7 2 12 2A10 10 0 0 0 3.07 7.5l3.35 2.58C7.2 7.7 9.4 5.96 12 5.96Z"
+              />
+            </svg>
           </button>
         </div>
 
@@ -168,14 +178,14 @@ onBeforeUnmount(() => {
             ref="inputRef"
             v-model="query"
             type="text"
-            :placeholder="currentMeta.placeholder"
+            :placeholder="t('home.searchPlaceholder')"
             class="w-full bg-transparent text-sm outline-none placeholder:text-slate-400"
             @keydown.tab="toggleEngineByTab"
           />
           <button
             v-if="query"
             type="button"
-            title="清空"
+            :title="t('common.clear')"
             class="rounded-full p-1 transition hover:bg-white/15"
             @click="query = ''"
           >
@@ -183,13 +193,14 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
-        <!-- 提交按钮 -->
+        <!-- 纯箭头提交按钮 -->
         <button
           type="submit"
-          class="flex shrink-0 items-center gap-1.5 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 px-4 py-2 text-xs font-semibold text-white shadow transition hover:brightness-110 active:scale-95"
+          :title="query.trim() ? t('home.searchSubmit') : t('home.openEngineHome')"
+          :aria-label="query.trim() ? t('home.searchSubmit') : t('home.openEngineHome')"
+          class="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow transition hover:brightness-110 active:scale-95"
         >
-          <span>{{ query.trim() ? '前往' : '打开首页' }}</span>
-          <ArrowRight class="h-3.5 w-3.5" />
+          <ArrowRight class="h-4 w-4" />
         </button>
       </div>
     </form>
@@ -197,12 +208,14 @@ onBeforeUnmount(() => {
     <!-- 快捷提示与返回浏览器入口 -->
     <div class="mt-4 flex flex-wrap items-center justify-center gap-3 text-xs">
       <span :class="props.isLightTheme ? 'text-slate-500' : 'text-slate-300/70'">
-        按 <kbd class="rounded bg-white/15 px-1.5 py-0.5 font-mono">Tab</kbd> 快速切换 百度 / Google · 支持直接输入域名或 localhost
+        <kbd class="rounded bg-white/15 px-1.5 py-0.5 font-mono">Tab</kbd>
+        {{ t('home.tabSwitchHint') }}
       </span>
 
       <button
         v-if="props.openTabCount > 0"
         type="button"
+        :title="t('home.resumeBrowserTitle', { count: props.openTabCount })"
         class="flex items-center gap-1.5 rounded-full border px-3 py-1 font-medium transition hover:scale-105 active:scale-95"
         :class="
           props.isLightTheme
@@ -212,7 +225,7 @@ onBeforeUnmount(() => {
         @click="emit('resumeBrowser')"
       >
         <Globe class="h-3.5 w-3.5" />
-        <span>回到内置浏览器（{{ props.openTabCount }} 个标签页）</span>
+        <span>{{ t('home.resumeBrowser', { count: props.openTabCount }) }}</span>
       </button>
     </div>
   </div>

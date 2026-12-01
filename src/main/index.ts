@@ -1,6 +1,7 @@
 import { app, BrowserWindow, globalShortcut } from 'electron'
 import { IPC_CHANNELS } from '@shared/ipc'
 import { registerIpcHandlers } from './ipc/registerIpc'
+import { setMainLanguage } from './services/i18n'
 import { loadWorkbenchData } from './services/storage'
 import { initAutoUpdater, scheduleStartupUpdateCheck } from './services/updateService'
 import {
@@ -65,6 +66,7 @@ if (!gotSingleInstanceLock) {
   app.whenReady().then(async () => {
     app.setAppUserModelId('com.local.workbench')
     const data = await loadWorkbenchData()
+    setMainLanguage(data.settings.language)
 
     registerIpcHandlers()
     initAutoUpdater()

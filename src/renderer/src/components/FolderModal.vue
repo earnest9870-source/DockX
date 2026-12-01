@@ -2,7 +2,10 @@
 import { computed, ref, watch } from 'vue'
 import { ChevronRight, FolderPlus, Plus, X } from 'lucide-vue-next'
 import type { BookmarkNode, IconSizeMode } from '@shared/types'
+import { useI18n } from '@/composables/useI18n'
 import BookmarkCard from './BookmarkCard.vue'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   rootFolder: BookmarkNode | null
@@ -111,26 +114,29 @@ function jumpToBreadcrumb(index: number): void {
         <div class="flex items-center gap-2">
           <button
             type="button"
-            class="flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition hover:bg-white/15"
+            :title="t('folderModal.addUrlTitle')"
+            :aria-label="t('folderModal.addUrlTitle')"
+            class="flex items-center justify-center rounded-xl border p-1.5 transition hover:bg-white/15"
             :class="props.isLightTheme ? 'border-slate-300' : 'border-white/15'"
             @click="emit('addBookmarkInFolder', currentFolder.id)"
           >
-            <Plus class="h-3.5 w-3.5" />
-            <span>新增网址</span>
+            <Plus class="h-4 w-4" />
           </button>
 
           <button
             type="button"
-            class="flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition hover:bg-white/15"
+            :title="t('folderModal.addSubFolderTitle')"
+            :aria-label="t('folderModal.addSubFolderTitle')"
+            class="flex items-center justify-center rounded-xl border p-1.5 transition hover:bg-white/15"
             :class="props.isLightTheme ? 'border-slate-300' : 'border-white/15'"
             @click="emit('addSubFolderInFolder', currentFolder.id)"
           >
-            <FolderPlus class="h-3.5 w-3.5" />
-            <span>新建子目录</span>
+            <FolderPlus class="h-4 w-4" />
           </button>
 
           <button
             type="button"
+            :title="t('common.close')"
             class="rounded-xl p-1.5 transition hover:bg-white/15"
             @click="emit('close')"
           >
@@ -145,7 +151,7 @@ function jumpToBreadcrumb(index: number): void {
           v-if="!currentFolder.children || currentFolder.children.length === 0"
           class="flex flex-col items-center justify-center py-14 text-sm opacity-65"
         >
-          <p>此书签文件夹暂无内容</p>
+          <p>{{ t('folderModal.empty') }}</p>
         </div>
 
         <div

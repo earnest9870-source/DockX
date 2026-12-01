@@ -12,6 +12,9 @@ import {
   X
 } from 'lucide-vue-next'
 import appIconUrl from '@/assets/app-icon.png'
+import { useI18n } from '@/composables/useI18n'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   searchQuery: string
@@ -57,7 +60,7 @@ defineExpose({ focusSearch })
           class="text-[11px]"
           :class="props.isLightTheme ? 'text-slate-500' : 'text-slate-400'"
         >
-          Launchpad
+          {{ t('launchpad.title') }}
         </div>
       </div>
     </div>
@@ -80,7 +83,7 @@ defineExpose({ focusSearch })
           ref="searchInputRef"
           :value="props.searchQuery"
           type="text"
-          placeholder="搜索本地软件或浏览器书签... (Ctrl+K)"
+          :placeholder="t('launchpad.searchPlaceholder')"
           class="w-full bg-transparent text-sm outline-none placeholder:text-slate-400"
           @input="emit('update:searchQuery', ($event.target as HTMLInputElement).value)"
         />
@@ -98,7 +101,7 @@ defineExpose({ focusSearch })
         <button
           v-if="props.searchQuery"
           type="button"
-          title="清空搜索"
+          :title="t('common.clear')"
           class="rounded-full p-0.5 transition hover:bg-white/15"
           @click="emit('update:searchQuery', '')"
         >
@@ -111,8 +114,8 @@ defineExpose({ focusSearch })
     <div class="app-no-drag flex items-center gap-1.5 min-w-[160px] justify-end">
       <button
         type="button"
-        title="同步 Chrome / Edge 书签"
-        class="flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition active:scale-95"
+        :title="t('launchpad.syncBookmarksTitle')"
+        class="rounded-xl border p-1.5 transition active:scale-95"
         :class="
           props.isLightTheme
             ? 'bg-white/75 border-slate-300/70 text-slate-700 hover:bg-white'
@@ -121,14 +124,13 @@ defineExpose({ focusSearch })
         :disabled="props.syncingBookmarks"
         @click="emit('syncBookmarks')"
       >
-        <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': props.syncingBookmarks }" />
-        <span class="hidden lg:inline">同步书签</span>
+        <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': props.syncingBookmarks }" />
       </button>
 
       <button
         type="button"
-        title="添加本地工具"
-        class="flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition active:scale-95"
+        :title="t('launchpad.addAppTitle')"
+        class="rounded-xl border p-1.5 transition active:scale-95"
         :class="
           props.isLightTheme
             ? 'bg-white/75 border-slate-300/70 text-slate-700 hover:bg-white'
@@ -136,13 +138,12 @@ defineExpose({ focusSearch })
         "
         @click="emit('addApp')"
       >
-        <Plus class="h-3.5 w-3.5" />
-        <span class="hidden lg:inline">加软件</span>
+        <Plus class="h-4 w-4" />
       </button>
 
       <button
         type="button"
-        title="添加网址书签"
+        :title="t('launchpad.addBookmarkTitle')"
         class="rounded-xl border p-1.5 transition active:scale-95"
         :class="
           props.isLightTheme
@@ -156,7 +157,7 @@ defineExpose({ focusSearch })
 
       <button
         type="button"
-        title="工作台设置"
+        :title="t('launchpad.settingsTitle')"
         class="rounded-xl border p-1.5 transition active:scale-95"
         :class="
           props.isLightTheme
@@ -172,7 +173,7 @@ defineExpose({ focusSearch })
 
       <button
         type="button"
-        title="最小化到任务栏"
+        :title="t('window.minimize')"
         class="app-no-drag rounded-lg p-1.5 transition hover:bg-white/15"
         @click="emit('minimizeWindow')"
       >
@@ -181,7 +182,7 @@ defineExpose({ focusSearch })
 
       <button
         type="button"
-        :title="props.isMaximized ? '还原窗口' : '全屏铺满'"
+        :title="props.isMaximized ? t('window.restore') : t('window.maximize')"
         class="app-no-drag rounded-lg p-1.5 transition hover:bg-white/15"
         @click="emit('toggleMaximize')"
       >
@@ -191,7 +192,7 @@ defineExpose({ focusSearch })
 
       <button
         type="button"
-        title="隐藏到系统托盘 (Esc)"
+        :title="t('window.hideToTray')"
         class="app-no-drag rounded-lg p-1.5 transition hover:bg-rose-500/80 hover:text-white"
         @click="emit('hideWindow')"
       >

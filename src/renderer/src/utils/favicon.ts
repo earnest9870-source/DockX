@@ -66,7 +66,7 @@ export function flattenBookmarkUrls(
     if (node.type === 'url') {
       results.push({
         node,
-        pathLabel: parentPath.length > 0 ? parentPath.join(' / ') : '书签根目录'
+        pathLabel: parentPath.join(' / ')
       })
     } else if (node.type === 'folder' && Array.isArray(node.children)) {
       results.push(...flattenBookmarkUrls(node.children, [...parentPath, node.title]))

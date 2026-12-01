@@ -9,6 +9,7 @@ import type {
   LocalDirectoryPreview,
   ResolvedFileInfo
 } from '@shared/types'
+import { getResolvedMainLanguage, tm } from './i18n'
 
 function parseCommandArgs(rawArgs: string): string[] {
   const result: string[] = []
@@ -411,11 +412,14 @@ function isIgnoredEntryName(name: string): boolean {
   return IGNORED_FILENAMES.has(lower) || lower.startsWith('.') || lower.startsWith('~$')
 }
 
-function compareEntriesZh<T extends { name: string; isDirectory: boolean }>(a: T, b: T): number {
+function compareEntries<T extends { name: string; isDirectory: boolean }>(a: T, b: T): number {
   if (a.isDirectory !== b.isDirectory) {
     return a.isDirectory ? -1 : 1
   }
-  return a.name.localeCompare(b.name, 'zh-CN', { numeric: true, sensitivity: 'base' })
+  return a.name.localeCompare(b.name, getResolvedMainLanguage(), {
+    numeric: true,
+    sensitivity: 'base'
+  })
 }
 
 async function readFilteredDirectoryChildren(
@@ -423,11 +427,11 @@ async function readFilteredDirectoryChildren(
 ): Promise<{ mtimeMs: number; childPaths: string[] }> {
   const trimmed = dirPath.trim()
   if (!trimmed || !fs.existsSync(trimmed)) {
-    throw new Error(`找不到文件夹：${trimmed}`)
+    throw new Error(tm('mainErrors.folderNotFound', { path: trimmed }))
   }
   const dirStat = await fs.promises.stat(trimmed)
   if (!dirStat.isDirectory()) {
-    throw new Error(`目标路径不是文件夹：${trimmed}`)
+    throw new Error(tm('mainErrors.notAFolder', { path: trimmed }))
   }
 
   const dirents = await fs.promises.readdir(trimmed, { withFileTypes: true })
@@ -438,7 +442,7 @@ async function readFilteredDirectoryChildren(
       isDirectory: entry.isDirectory(),
       fullPath: path.join(trimmed, entry.name)
     }))
-    .sort(compareEntriesZh)
+    .sort(compareEntries)
 
   return {
     mtimeMs: dirStat.mtimeMs,
@@ -467,11 +471,11 @@ export async function listLocalDirectory(
 ): Promise<LocalDirectoryListing> {
   const trimmed = dirPath.trim()
   if (!trimmed || !fs.existsSync(trimmed)) {
-    throw new Error(`找不到文件夹：${trimmed}`)
+    throw new Error(tm('mainErrors.folderNotFound', { path: trimmed }))
   }
   const dirStat = await fs.promises.stat(trimmed)
   if (!dirStat.isDirectory()) {
-    throw new Error(`目标路径不是文件夹：${trimmed}`)
+    throw new Error(tm('mainErrors.notAFolder', { path: trimmed }))
   }
 
   const key = normalizeDirKey(trimmed)
@@ -497,7 +501,7 @@ export async function listLocalDirectory(
       workingDir: item.workingDir,
       iconDataUrl: item.iconDataUrl
     }))
-    .sort(compareEntriesZh)
+    .sort(compareEntries)
 
   const listing: LocalDirectoryListing = {
     dirPath: trimmed,
@@ -586,11 +590,11 @@ export async function refreshIconsForApps(apps: AppItem[]): Promise<AppItem[]> {
 
 export async function pickLocalFiles(win: BrowserWindow | null): Promise<ResolvedFileInfo[]> {
   const options: Electron.OpenDialogOptions = {
-    title: '选择本地软件或快捷方式',
+    title: tm('dialogs.pickAppTitle'),
     properties: ['openFile', 'multiSelections'],
     filters: [
-      { name: '应用程序与快捷方式', extensions: ['exe', 'lnk', 'bat', 'cmd'] },
-      { name: '所有文件', extensions: ['*'] }
+      { name: tm('dialogs.pickAppFilterApps'), extensions: ['exe', 'lnk', 'bat', 'cmd'] },
+      { name: tm('dialogs.pickAppFilterAll'), extensions: ['*'] }
     ]
   }
   const result = win
@@ -607,10 +611,10 @@ export async function pickLocalFiles(win: BrowserWindow | null): Promise<Resolve
 export async function launchApp(item: AppItem): Promise<void> {
   const target = item.targetPath.trim()
   if (!target) {
-    throw new Error(`「${item.name}」的启动路径为空`)
+    throw new Error(tm('mainErrors.emptyLaunchPath', { name: item.name }))
   }
   if (!fs.existsSync(target)) {
-    throw new Error(`找不到目标路径：${target}`)
+    throw new Error(tm('mainErrors.targetNotFound', { path: target }))
   }
 
   const ext = path.extname(target).toLowerCase()
@@ -628,13 +632,17 @@ export async function launchApp(item: AppItem): Promise<void> {
           cwd
         })
         child.once('error', (err) => {
-          reject(new Error(`启动「${item.name}」失败：${err.message}`))
+          reject(new Error(tm('mainErrors.launchFailed', { name: item.name, message: err.message })))
         })
         child.unref()
         // 给 spawn 同步抛错窗口留一拍微任务后再视为启动成功
         setTimeout(resolve, 40)
       } catch (err) {
-        reject(new Error(`启动「${item.name}」失败：${(err as Error).message}`))
+        reject(
+          new Error(
+            tm('mainErrors.launchFailed', { name: item.name, message: (err as Error).message })
+          )
+        )
       }
     })
     return
@@ -642,14 +650,14 @@ export async function launchApp(item: AppItem): Promise<void> {
 
   const errorMessage = await shell.openPath(target)
   if (errorMessage) {
-    throw new Error(`启动「${item.name}」失败：${errorMessage}`)
+    throw new Error(tm('mainErrors.launchFailed', { name: item.name, message: errorMessage }))
   }
 }
 
 export function openInFolder(targetPath: string): void {
   const trimmed = targetPath.trim()
   if (!trimmed || !fs.existsSync(trimmed)) {
-    throw new Error(`找不到文件或目录：${trimmed}`)
+    throw new Error(tm('mainErrors.pathNotFound', { path: trimmed }))
   }
   shell.showItemInFolder(trimmed)
 }
@@ -657,10 +665,10 @@ export function openInFolder(targetPath: string): void {
 export async function launchDirectoryEntry(entry: LocalDirectoryEntry): Promise<void> {
   const target = entry.targetPath.trim()
   if (!target) {
-    throw new Error(`「${entry.name}」的启动路径为空`)
+    throw new Error(tm('mainErrors.emptyLaunchPath', { name: entry.name }))
   }
   if (!fs.existsSync(target)) {
-    throw new Error(`找不到目标路径：${target}`)
+    throw new Error(tm('mainErrors.targetNotFound', { path: target }))
   }
 
   const minimalApp: AppItem = {
@@ -681,14 +689,14 @@ export async function launchDirectoryEntry(entry: LocalDirectoryEntry): Promise<
 export async function openDirectoryExternal(dirPath: string): Promise<void> {
   const trimmed = dirPath.trim()
   if (!trimmed || !fs.existsSync(trimmed)) {
-    throw new Error(`找不到文件夹：${trimmed}`)
+    throw new Error(tm('mainErrors.folderNotFound', { path: trimmed }))
   }
   const dirStat = await fs.promises.stat(trimmed)
   if (!dirStat.isDirectory()) {
-    throw new Error(`目标路径不是文件夹：${trimmed}`)
+    throw new Error(tm('mainErrors.notAFolder', { path: trimmed }))
   }
   const errorMessage = await shell.openPath(trimmed)
   if (errorMessage) {
-    throw new Error(`打开文件夹失败：${errorMessage}`)
+    throw new Error(tm('mainErrors.openFolderFailed', { message: errorMessage }))
   }
 }

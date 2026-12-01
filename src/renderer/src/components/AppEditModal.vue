@@ -1,7 +1,13 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { FolderOpen, X } from 'lucide-vue-next'
 import type { AppItem } from '@shared/types'
+import { useI18n } from '@/composables/useI18n'
+import {
+  ALL_CATEGORY_KEY,
+  DEFAULT_CATEGORY_KEY,
+  normalizeCategoryKey
+} from '@/stores/workbench'
 
 const props = defineProps<{
   open: boolean
@@ -25,16 +31,29 @@ const emit = defineEmits<{
   ]
 }>()
 
+const { t } = useI18n()
+
 const form = reactive({
   name: '',
   targetPath: '',
   args: '',
   workingDir: '',
   iconDataUrl: '' as string | undefined,
-  category: '常用工具'
+  category: ''
 })
 
 const submitting = ref(false)
+
+const datalistCategories = computed(() =>
+  props.existingCategories
+    .filter((cat) => cat !== ALL_CATEGORY_KEY)
+    .map((cat) => (cat === DEFAULT_CATEGORY_KEY ? t('common.defaultCategory') : cat))
+)
+
+function toDisplayCategory(raw?: string): string {
+  const key = normalizeCategoryKey(raw)
+  return key === DEFAULT_CATEGORY_KEY ? t('common.defaultCategory') : key
+}
 
 watch(
   () => [props.open, props.editingApp] as const,
@@ -46,14 +65,14 @@ watch(
       form.args = app.args || ''
       form.workingDir = app.workingDir || ''
       form.iconDataUrl = app.iconDataUrl
-      form.category = app.category || '常用工具'
+      form.category = toDisplayCategory(app.category)
     } else {
       form.name = ''
       form.targetPath = ''
       form.args = ''
       form.workingDir = ''
       form.iconDataUrl = undefined
-      form.category = '常用工具'
+      form.category = t('common.defaultCategory')
     }
   },
   { immediate: true }
@@ -77,6 +96,11 @@ async function pickExecutable(): Promise<void> {
 async function handleSubmit(): Promise<void> {
   submitting.value = true
   try {
+    const trimmedCategory = form.category.trim()
+    const normalizedCategory =
+      !trimmedCategory || trimmedCategory === t('common.defaultCategory')
+        ? DEFAULT_CATEGORY_KEY
+        : normalizeCategoryKey(trimmedCategory)
     emit('save', {
       id: props.editingApp?.id,
       name: form.name,
@@ -84,7 +108,7 @@ async function handleSubmit(): Promise<void> {
       args: form.args,
       workingDir: form.workingDir,
       iconDataUrl: form.iconDataUrl,
-      category: form.category
+      category: normalizedCategory
     })
   } finally {
     submitting.value = false
@@ -109,10 +133,11 @@ async function handleSubmit(): Promise<void> {
     >
       <div class="mb-5 flex items-center justify-between">
         <h2 class="text-base font-semibold">
-          {{ props.editingApp ? '编辑本地工具' : '添加本地工具' }}
+          {{ props.editingApp ? t('appModal.editTitle') : t('appModal.addTitle') }}
         </h2>
         <button
           type="button"
+          :title="t('common.close')"
           class="rounded-lg p-1.5 transition hover:bg-white/15"
           @click="emit('close')"
         >
@@ -122,12 +147,12 @@ async function handleSubmit(): Promise<void> {
 
       <div class="space-y-4">
         <div>
-          <label class="mb-1.5 block text-xs font-medium opacity-80">名称 *</label>
+          <label class="mb-1.5 block text-xs font-medium opacity-80">{{ t('appModal.nameLabel') }}</label>
           <input
             v-model="form.name"
             type="text"
             required
-            placeholder="例如：VS Code / 微信 / 打印代理"
+            :placeholder="t('appModal.namePlaceholder')"
             class="w-full rounded-xl border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-sky-500/50"
             :class="
               props.isLightTheme
@@ -139,7 +164,7 @@ async function handleSubmit(): Promise<void> {
 
         <div>
           <label class="mb-1.5 block text-xs font-medium opacity-80">
-            目标路径（.exe / .lnk / 文件夹）*
+            {{ t('appModal.pathLabel') }}
           </label>
           <div class="flex gap-2">
             <input
@@ -165,19 +190,19 @@ async function handleSubmit(): Promise<void> {
               @click="pickExecutable"
             >
               <FolderOpen class="h-4 w-4" />
-              <span>浏览</span>
+              <span>{{ t('common.browse') }}</span>
             </button>
           </div>
         </div>
 
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="mb-1.5 block text-xs font-medium opacity-80">所属分组</label>
+            <label class="mb-1.5 block text-xs font-medium opacity-80">{{ t('appModal.categoryLabel') }}</label>
             <input
               v-model="form.category"
               list="workbench-app-categories"
               type="text"
-              placeholder="常用工具"
+              :placeholder="t('common.defaultCategory')"
               class="w-full rounded-xl border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-sky-500/50"
               :class="
                 props.isLightTheme
@@ -187,7 +212,7 @@ async function handleSubmit(): Promise<void> {
             />
             <datalist id="workbench-app-categories">
               <option
-                v-for="cat in props.existingCategories.filter((c) => c !== '全部')"
+                v-for="cat in datalistCategories"
                 :key="cat"
                 :value="cat"
               />
@@ -195,11 +220,11 @@ async function handleSubmit(): Promise<void> {
           </div>
 
           <div>
-            <label class="mb-1.5 block text-xs font-medium opacity-80">启动参数（可选）</label>
+            <label class="mb-1.5 block text-xs font-medium opacity-80">{{ t('appModal.argsLabel') }}</label>
             <input
               v-model="form.args"
               type="text"
-              placeholder="例如：--incognito"
+              :placeholder="t('appModal.argsPlaceholder')"
               class="w-full rounded-xl border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-sky-500/50"
               :class="
                 props.isLightTheme
@@ -217,14 +242,14 @@ async function handleSubmit(): Promise<void> {
           class="rounded-xl px-4 py-2 text-xs font-medium opacity-75 transition hover:opacity-100"
           @click="emit('close')"
         >
-          取消
+          {{ t('common.cancel') }}
         </button>
         <button
           type="submit"
           :disabled="submitting"
           class="rounded-xl bg-sky-500 px-5 py-2 text-xs font-semibold text-white shadow transition hover:bg-sky-400 active:scale-95"
         >
-          保存
+          {{ t('common.save') }}
         </button>
       </div>
     </form>

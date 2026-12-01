@@ -17,11 +17,14 @@ import {
   X
 } from 'lucide-vue-next'
 import type { SearchEngineId } from '@shared/types'
+import { useI18n } from '@/composables/useI18n'
 import {
   resolveAddressOrSearch,
   type BrowserTab,
   type ElectronWebviewElement
 } from '@/utils/browser'
+
+const { t } = useI18n()
 
 interface PageTitleUpdatedEvent extends Event {
   title: string
@@ -250,8 +253,9 @@ onBeforeUnmount(() => {
       <div class="app-no-drag flex min-w-0 flex-1 items-center gap-1.5">
         <button
           type="button"
-          title="返回极简桌面首页"
-          class="flex shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition active:scale-95"
+          :title="t('browser.homeTitle')"
+          :aria-label="t('browser.homeTitle')"
+          class="flex shrink-0 items-center justify-center rounded-xl border p-1.5 transition active:scale-95"
           :class="
             props.isLightTheme
               ? 'bg-white/80 border-slate-300/80 text-slate-700 hover:bg-white'
@@ -259,8 +263,7 @@ onBeforeUnmount(() => {
           "
           @click="emit('goHome')"
         >
-          <Home class="h-3.5 w-3.5" />
-          <span>桌面</span>
+          <Home class="h-4 w-4" />
         </button>
 
         <div class="launchpad-scroll flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
@@ -297,7 +300,7 @@ onBeforeUnmount(() => {
 
             <button
               type="button"
-              title="关闭标签页"
+              :title="t('browser.closeTab')"
               class="shrink-0 rounded p-0.5 opacity-60 transition hover:bg-white/20 hover:opacity-100"
               @click.stop="emit('closeTab', tab.id)"
             >
@@ -307,7 +310,7 @@ onBeforeUnmount(() => {
 
           <button
             type="button"
-            title="新建标签页"
+            :title="t('browser.newTab')"
             class="shrink-0 rounded-xl p-1.5 transition hover:bg-white/15"
             @click="emit('newTab')"
           >
@@ -320,8 +323,9 @@ onBeforeUnmount(() => {
       <div class="app-no-drag flex shrink-0 items-center gap-1">
         <button
           type="button"
-          title="打开全部工具与书签"
-          class="flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition active:scale-95"
+          :title="t('browser.launchpadTitle')"
+          :aria-label="t('browser.launchpadTitle')"
+          class="rounded-xl border p-1.5 transition active:scale-95"
           :class="
             props.isLightTheme
               ? 'bg-white/80 border-slate-300/80 text-slate-700 hover:bg-white'
@@ -330,12 +334,12 @@ onBeforeUnmount(() => {
           @click="emit('openLaunchpad')"
         >
           <LayoutGrid class="h-3.5 w-3.5" />
-          <span class="hidden md:inline">启动台</span>
         </button>
 
         <button
           type="button"
-          title="工作台设置"
+          :title="t('browser.settingsTitle')"
+          :aria-label="t('browser.settingsTitle')"
           class="rounded-xl border p-1.5 transition active:scale-95"
           :class="
             props.isLightTheme
@@ -351,7 +355,7 @@ onBeforeUnmount(() => {
 
         <button
           type="button"
-          title="最小化到任务栏"
+          :title="t('window.minimize')"
           class="rounded-lg p-1.5 transition hover:bg-white/15"
           @click="emit('minimizeWindow')"
         >
@@ -360,7 +364,7 @@ onBeforeUnmount(() => {
 
         <button
           type="button"
-          :title="props.isMaximized ? '还原窗口' : '全屏铺满'"
+          :title="props.isMaximized ? t('window.restore') : t('window.maximize')"
           class="rounded-lg p-1.5 transition hover:bg-white/15"
           @click="emit('toggleMaximize')"
         >
@@ -370,7 +374,7 @@ onBeforeUnmount(() => {
 
         <button
           type="button"
-          title="隐藏到系统托盘"
+          :title="t('window.hideToTrayShort')"
           class="rounded-lg p-1.5 transition hover:bg-rose-500/80 hover:text-white"
           @click="emit('hideWindow')"
         >
@@ -391,7 +395,7 @@ onBeforeUnmount(() => {
       <div class="flex items-center gap-1">
         <button
           type="button"
-          title="后退"
+          :title="t('browser.back')"
           :disabled="!activeTab?.canGoBack"
           class="rounded-lg p-1.5 transition hover:bg-white/15 disabled:opacity-30"
           @click="goBack"
@@ -401,7 +405,7 @@ onBeforeUnmount(() => {
 
         <button
           type="button"
-          title="前进"
+          :title="t('browser.forward')"
           :disabled="!activeTab?.canGoForward"
           class="rounded-lg p-1.5 transition hover:bg-white/15 disabled:opacity-30"
           @click="goForward"
@@ -411,7 +415,7 @@ onBeforeUnmount(() => {
 
         <button
           type="button"
-          :title="activeTab?.loading ? '停止加载' : '刷新页面'"
+          :title="activeTab?.loading ? t('browser.stop') : t('browser.reload')"
           :disabled="!activeTab"
           class="rounded-lg p-1.5 transition hover:bg-white/15 disabled:opacity-30"
           @click="reloadOrStop"
@@ -426,7 +430,7 @@ onBeforeUnmount(() => {
           ref="addressInputRef"
           v-model="addressInput"
           type="text"
-          placeholder="输入网址（如 github.com、localhost:3000）或搜索关键词，按 Enter 前往"
+          :placeholder="t('browser.addressPlaceholder')"
           class="w-full rounded-xl border px-3.5 py-1.5 text-xs outline-none transition focus:ring-2 focus:ring-sky-500/45"
           :class="
             props.isLightTheme
@@ -440,14 +444,14 @@ onBeforeUnmount(() => {
 
       <button
         type="button"
-        title="在系统默认浏览器中打开当前页"
+        :title="t('browser.openExternalTitle')"
+        :aria-label="t('browser.openExternalTitle')"
         :disabled="!activeTab?.url"
-        class="flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition hover:bg-white/15 disabled:opacity-35"
+        class="flex shrink-0 items-center justify-center rounded-xl border p-1.5 transition hover:bg-white/15 disabled:opacity-35"
         :class="props.isLightTheme ? 'border-slate-300' : 'border-white/15'"
         @click="activeTab?.url && emit('openExternal', activeTab.url)"
       >
-        <ExternalLink class="h-3.5 w-3.5" />
-        <span class="hidden sm:inline">外部浏览器打开</span>
+        <ExternalLink class="h-4 w-4" />
       </button>
     </div>
 
@@ -457,13 +461,13 @@ onBeforeUnmount(() => {
         v-if="props.tabs.length === 0"
         class="flex h-full flex-col items-center justify-center gap-3 bg-slate-900 text-slate-300"
       >
-        <p class="text-sm">当前没有打开的网页标签</p>
+        <p class="text-sm">{{ t('browser.emptyTabs') }}</p>
         <button
           type="button"
           class="rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-400"
           @click="emit('goHome')"
         >
-          返回桌面搜索
+          {{ t('browser.backHome') }}
         </button>
       </div>
 

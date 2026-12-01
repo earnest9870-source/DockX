@@ -50,6 +50,7 @@ import {
   getUpdateState,
   installDownloadedUpdate
 } from '../services/updateService'
+import { setMainLanguage, tm } from '../services/i18n'
 
 function ok<T>(data: T): IpcResult<T> {
   return { ok: true, data }
@@ -64,7 +65,7 @@ function validateHttpUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim()
   const parsed = new URL(trimmed)
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new Error(`仅支持打开 http/https 协议链接：${trimmed}`)
+    throw new Error(tm('mainErrors.httpOnly', { url: trimmed }))
   }
   return parsed.toString()
 }
@@ -106,7 +107,7 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.APPS_SAVE, async (_event, apps: AppItem[]) => {
     try {
       if (!Array.isArray(apps)) {
-        throw new Error('无效的软件列表数据')
+        throw new Error(tm('mainErrors.invalidApps'))
       }
       const next = await saveWorkbenchData((current) => ({
         ...current,
@@ -247,7 +248,7 @@ export function registerIpcHandlers(): void {
       if (!targetPath) {
         const profiles = await detectBrowserProfiles()
         if (profiles.length === 0) {
-          throw new Error('未在本机检测到 Chrome 或 Edge 书签文件，请在设置中手动指定路径')
+          throw new Error(tm('mainErrors.noBrowserBookmarks'))
         }
         targetPath = profiles[0].bookmarksPath
       }
@@ -275,7 +276,7 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.BOOKMARKS_SAVE, async (_event, bookmarks: BookmarkNode[]) => {
     try {
       if (!Array.isArray(bookmarks)) {
-        throw new Error('无效的书签列表数据')
+        throw new Error(tm('mainErrors.invalidBookmarks'))
       }
       const next = await saveWorkbenchData((current) => ({
         ...current,
@@ -300,7 +301,7 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.PRESETS_SAVE, async (_event, presets: LaunchPreset[]) => {
     try {
       if (!Array.isArray(presets)) {
-        throw new Error('无效的场景工作组数据')
+        throw new Error(tm('mainErrors.invalidPresets'))
       }
       const next = await saveWorkbenchData((current) => ({
         ...current,
@@ -317,7 +318,7 @@ export function registerIpcHandlers(): void {
       const current = await loadWorkbenchData()
       const preset = current.presets.find((item) => item.id === presetId)
       if (!preset) {
-        throw new Error('未找到对应的场景工作组')
+        throw new Error(tm('mainErrors.presetNotFound'))
       }
 
       const failedItems: string[] = []
@@ -328,7 +329,7 @@ export function registerIpcHandlers(): void {
       for (const appId of preset.appIds) {
         const appItem = current.apps.find((a) => a.id === appId)
         if (!appItem) {
-          failedItems.push(`缺失软件 (${appId})`)
+          failedItems.push(tm('mainErrors.missingApp', { id: appId }))
           continue
         }
         try {
@@ -372,7 +373,7 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.DOCK_SAVE, async (_event, dockItems: DockShortcutItem[]) => {
     try {
       if (!Array.isArray(dockItems)) {
-        throw new Error('无效的底部 Dock 列表数据')
+        throw new Error(tm('mainErrors.invalidDock'))
       }
       const next = await saveWorkbenchData((current) => ({
         ...current,
@@ -389,12 +390,16 @@ export function registerIpcHandlers(): void {
       const current = await loadWorkbenchData()
       const merged: AppSettings = { ...current.settings, ...partial }
 
+      if (merged.language !== current.settings.language) {
+        setMainLanguage(merged.language)
+      }
+
       if (merged.globalShortcut !== current.settings.globalShortcut) {
         const shortcutResult = applyGlobalShortcut(merged.globalShortcut)
         if (!shortcutResult.ok) {
           // 回滚恢复原快捷键
           applyGlobalShortcut(current.settings.globalShortcut)
-          throw new Error(shortcutResult.error || '注册快捷键失败')
+          throw new Error(shortcutResult.error || tm('mainErrors.shortcutRegisterFailed'))
         }
       }
 
@@ -427,6 +432,7 @@ export function registerIpcHandlers(): void {
     try {
       const imported = await importDataFromFile(getMainWindow())
       if (imported) {
+        setMainLanguage(imported.settings.language)
         updateRuntimeSettings(imported.settings)
         applyGlobalShortcut(imported.settings.globalShortcut)
         applyAutoStart(imported.settings.autoStart)

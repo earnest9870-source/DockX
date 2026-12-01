@@ -4,6 +4,12 @@ export type IconSizeMode = 'compact' | 'normal' | 'large'
 
 export type SearchEngineId = 'baidu' | 'google'
 
+export type AppLanguage = 'zh-CN' | 'en-US' | 'system'
+
+export type ResolvedLanguage = 'zh-CN' | 'en-US'
+
+export type UpdateErrorCode = 'check_failed' | 'download_failed'
+
 export interface DockShortcutItem {
   id: string
   kind: 'app' | 'bookmark'
@@ -54,6 +60,7 @@ export interface LaunchPreset {
 }
 
 export interface AppSettings {
+  language: AppLanguage
   globalShortcut: string
   autoStart: boolean
   hideAfterLaunch: boolean
@@ -149,6 +156,7 @@ export interface UpdateState {
   isPackaged: boolean
   githubReleaseUrl: string
   giteeReleaseUrl: string
+  errorCode?: UpdateErrorCode
   errorMessage?: string
   lastCheckedAt?: number
 }

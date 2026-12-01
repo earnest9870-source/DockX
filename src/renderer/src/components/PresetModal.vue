@@ -2,15 +2,26 @@
 import { computed, reactive, watch } from 'vue'
 import { X } from 'lucide-vue-next'
 import type { AppItem, BookmarkNode, LaunchPreset } from '@shared/types'
+import { useI18n } from '@/composables/useI18n'
 import { flattenBookmarkUrls } from '@/utils/favicon'
 
-const PRESET_COLORS = [
-  { label: '天蓝', value: 'from-sky-500 to-blue-600' },
-  { label: '紫罗兰', value: 'from-violet-500 to-purple-600' },
-  { label: '翡翠绿', value: 'from-emerald-500 to-teal-600' },
-  { label: '琥珀橙', value: 'from-amber-500 to-orange-600' },
-  { label: '玫瑰粉', value: 'from-rose-500 to-pink-600' }
-]
+const { t } = useI18n()
+
+const PRESET_COLOR_VALUES = [
+  'from-sky-500 to-blue-600',
+  'from-violet-500 to-purple-600',
+  'from-emerald-500 to-teal-600',
+  'from-amber-500 to-orange-600',
+  'from-rose-500 to-pink-600'
+] as const
+
+const presetColors = computed(() => [
+  { label: t('presetModal.colors.sky'), value: PRESET_COLOR_VALUES[0] },
+  { label: t('presetModal.colors.violet'), value: PRESET_COLOR_VALUES[1] },
+  { label: t('presetModal.colors.emerald'), value: PRESET_COLOR_VALUES[2] },
+  { label: t('presetModal.colors.amber'), value: PRESET_COLOR_VALUES[3] },
+  { label: t('presetModal.colors.rose'), value: PRESET_COLOR_VALUES[4] }
+])
 
 const props = defineProps<{
   open: boolean
@@ -35,7 +46,7 @@ const emit = defineEmits<{
 
 const form = reactive({
   name: '',
-  color: PRESET_COLORS[0].value,
+  color: PRESET_COLOR_VALUES[0] as string,
   appIds: [] as string[],
   customUrlsText: ''
 })
@@ -48,12 +59,12 @@ watch(
     if (!isOpen) return
     if (preset) {
       form.name = preset.name
-      form.color = preset.color || PRESET_COLORS[0].value
+      form.color = preset.color || PRESET_COLOR_VALUES[0]
       form.appIds = [...preset.appIds]
       form.customUrlsText = preset.urls.join('\n')
     } else {
       form.name = ''
-      form.color = PRESET_COLORS[0].value
+      form.color = PRESET_COLOR_VALUES[0]
       form.appIds = []
       form.customUrlsText = ''
     }
@@ -117,10 +128,11 @@ function handleSubmit(): void {
     >
       <div class="mb-4 flex items-center justify-between">
         <h2 class="text-base font-semibold">
-          {{ props.editingPreset ? '编辑一键场景组' : '新建一键场景组' }}
+          {{ props.editingPreset ? t('presetModal.editTitle') : t('presetModal.addTitle') }}
         </h2>
         <button
           type="button"
+          :title="t('common.close')"
           class="rounded-lg p-1.5 transition hover:bg-white/15"
           @click="emit('close')"
         >
@@ -131,12 +143,12 @@ function handleSubmit(): void {
       <div class="launchpad-scroll flex-1 space-y-4 overflow-y-auto pr-1">
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label class="mb-1.5 block text-xs font-medium opacity-80">场景组名称 *</label>
+            <label class="mb-1.5 block text-xs font-medium opacity-80">{{ t('presetModal.nameLabel') }}</label>
             <input
               v-model="form.name"
               type="text"
               required
-              placeholder="例如：日常研发启动 / 打印工作流"
+              :placeholder="t('presetModal.namePlaceholder')"
               class="w-full rounded-xl border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-sky-500/50"
               :class="
                 props.isLightTheme
@@ -147,10 +159,10 @@ function handleSubmit(): void {
           </div>
 
           <div>
-            <label class="mb-1.5 block text-xs font-medium opacity-80">卡片主题色</label>
+            <label class="mb-1.5 block text-xs font-medium opacity-80">{{ t('presetModal.colorLabel') }}</label>
             <div class="flex items-center gap-2 pt-1.5">
               <button
-                v-for="c in PRESET_COLORS"
+                v-for="c in presetColors"
                 :key="c.value"
                 type="button"
                 :title="c.label"
@@ -168,13 +180,13 @@ function handleSubmit(): void {
         <!-- 勾选本地工具 -->
         <div>
           <label class="mb-1.5 block text-xs font-medium opacity-80">
-            联动本地工具（已选 {{ form.appIds.length }} 个）
+            {{ t('presetModal.appsLabel', { count: form.appIds.length }) }}
           </label>
           <div
             v-if="props.apps.length === 0"
             class="rounded-xl border border-dashed p-3 text-xs opacity-60"
           >
-            暂无本地工具，可先在主界面拖入软件后再关联
+            {{ t('presetModal.noAppsHint') }}
           </div>
           <div v-else class="flex flex-wrap gap-2">
             <button
@@ -200,12 +212,12 @@ function handleSubmit(): void {
         <!-- 网址列表与快捷点选 -->
         <div>
           <label class="mb-1.5 block text-xs font-medium opacity-80">
-            联动打开网址（每行一个 http/https 地址）
+            {{ t('presetModal.urlsLabel') }}
           </label>
           <textarea
             v-model="form.customUrlsText"
             rows="4"
-            placeholder="https://www.autodl.com&#10;http://localhost:8080"
+            placeholder="https://github.com&#10;http://localhost:8080"
             class="w-full rounded-xl border p-3 text-xs outline-none focus:ring-2 focus:ring-sky-500/50"
             :class="
               props.isLightTheme
@@ -215,7 +227,7 @@ function handleSubmit(): void {
           />
 
           <div v-if="bookmarkUrlChoices.length > 0" class="mt-2">
-            <div class="mb-1 text-[11px] opacity-65">点击快速追加已有书签：</div>
+            <div class="mb-1 text-[11px] opacity-65">{{ t('presetModal.quickAppend') }}</div>
             <div class="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
               <button
                 v-for="item in bookmarkUrlChoices"
@@ -238,13 +250,13 @@ function handleSubmit(): void {
           class="rounded-xl px-4 py-2 text-xs font-medium opacity-75 transition hover:opacity-100"
           @click="emit('close')"
         >
-          取消
+          {{ t('common.cancel') }}
         </button>
         <button
           type="submit"
           class="rounded-xl bg-sky-500 px-5 py-2 text-xs font-semibold text-white shadow transition hover:bg-sky-400 active:scale-95"
         >
-          保存场景组
+          {{ t('common.save') }}
         </button>
       </div>
     </form>

@@ -1,7 +1,9 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
+import type { MessageKey } from '@shared/i18n'
 import type {
   AppItem,
+  AppLanguage,
   AppSettings,
   BookmarkNode,
   BrowserProfileInfo,
@@ -16,9 +18,25 @@ import type {
   UpdateState,
   WorkbenchData
 } from '@shared/types'
+import {
+  resolveRendererLanguage,
+  syncDocumentLanguage,
+  translateWithSetting
+} from '@/composables/useI18n'
 import { findBookmarkById } from '@/utils/browser'
 
 export type WorkbenchTab = 'all' | 'apps' | 'bookmarks' | 'presets'
+
+export const ALL_CATEGORY_KEY = '__ALL__'
+export const DEFAULT_CATEGORY_KEY = '__DEFAULT__'
+
+export function normalizeCategoryKey(raw?: string): string {
+  const trimmed = (raw ?? '').trim()
+  if (!trimmed || trimmed === '常用工具' || trimmed === DEFAULT_CATEGORY_KEY) {
+    return DEFAULT_CATEGORY_KEY
+  }
+  return trimmed
+}
 
 export interface ToastMessage {
   id: string
@@ -27,6 +45,7 @@ export interface ToastMessage {
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
+  language: 'zh-CN',
   globalShortcut: 'Alt+Space',
   autoStart: false,
   hideAfterLaunch: false,
@@ -69,7 +88,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
 
   const activeTab = ref<WorkbenchTab>('all')
   const searchQuery = ref('')
-  const selectedCategory = ref<string>('全部')
+  const selectedCategory = ref<string>(ALL_CATEGORY_KEY)
   const toasts = ref<ToastMessage[]>([])
   const updateState = ref<UpdateState>({
     status: 'idle',
@@ -89,11 +108,14 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   const categories = computed(() => {
     const set = new Set<string>()
     for (const item of apps.value) {
-      const cat = item.category.trim() || '常用工具'
-      set.add(cat)
+      set.add(normalizeCategoryKey(item.category))
     }
-    return ['全部', ...Array.from(set)]
+    return [ALL_CATEGORY_KEY, ...Array.from(set)]
   })
+
+  function tr(key: MessageKey, params?: Record<string, string | number>): string {
+    return translateWithSetting(settings.value.language, key, params)
+  }
 
   function pushToast(type: ToastMessage['type'], text: string, duration = 3200): void {
     const id = createId('toast')
@@ -115,13 +137,14 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       dockInitialized.value = false
     }
     settings.value = { ...DEFAULT_SETTINGS, ...data.settings }
+    syncDocumentLanguage(resolveRendererLanguage(settings.value.language))
     lastBookmarkSyncAt.value = data.lastBookmarkSyncAt
   }
 
   async function persistDockItems(next: DockShortcutItem[]): Promise<boolean> {
     const res = await window.workbenchApi.saveDockItems(toPlain(next))
     if (!res.ok) {
-      pushToast('error', `保存底部 Dock 失败：${res.error}`)
+      pushToast('error', tr('toast.saveDockFailed', { error: res.error }))
       return false
     }
     dockItems.value = res.data
@@ -199,7 +222,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       error.value = msg
-      pushToast('error', `初始化失败：${msg}`)
+      pushToast('error', tr('toast.initFailed', { error: msg }))
     } finally {
       loading.value = false
     }
@@ -209,7 +232,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     const normalized = nextApps.map((item, idx) => ({ ...item, order: idx }))
     const res = await window.workbenchApi.saveApps(toPlain(normalized))
     if (!res.ok) {
-      pushToast('error', `保存软件列表失败：${res.error}`)
+      pushToast('error', tr('toast.saveAppsFailed', { error: res.error }))
       return false
     }
     apps.value = res.data
@@ -218,7 +241,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
 
   async function addAppsFromResolved(
     resolvedList: ResolvedFileInfo[],
-    category = '常用工具'
+    category = DEFAULT_CATEGORY_KEY
   ): Promise<number> {
     if (resolvedList.length === 0) {
       return 0
@@ -227,6 +250,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     const additions: AppItem[] = []
     let skipped = 0
     const now = Date.now()
+    const normalizedCategory = normalizeCategoryKey(category)
 
     for (const info of resolvedList) {
       if (existingTargets.has(info.targetPath.toLowerCase())) {
@@ -242,7 +266,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
         args: info.args,
         workingDir: info.workingDir,
         iconDataUrl: info.iconDataUrl,
-        category,
+        category: normalizedCategory,
         order: apps.value.length + additions.length,
         launchCount: 0,
         createdAt: now
@@ -250,7 +274,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     }
 
     if (additions.length === 0) {
-      pushToast('info', '所选软件已存在于工作台中')
+      pushToast('info', tr('toast.appsAlreadyExist'))
       return 0
     }
 
@@ -261,30 +285,33 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       }
       const tip =
         skipped > 0
-          ? `已添加 ${additions.length} 个工具（跳过 ${skipped} 个重复项）`
-          : `已添加 ${additions.length} 个本地工具`
+          ? tr('toast.appsAddedWithSkipped', { count: additions.length, skipped })
+          : tr('toast.appsAdded', { count: additions.length })
       pushToast('success', tip)
     }
     return ok ? additions.length : 0
   }
 
-  async function addAppsByFilePaths(filePaths: string[], category = '常用工具'): Promise<void> {
+  async function addAppsByFilePaths(
+    filePaths: string[],
+    category = DEFAULT_CATEGORY_KEY
+  ): Promise<void> {
     const res = await window.workbenchApi.resolvePaths(filePaths)
     if (!res.ok) {
-      pushToast('error', `解析拖入文件失败：${res.error}`)
+      pushToast('error', tr('toast.resolveDropFailed', { error: res.error }))
       return
     }
     if (res.data.length === 0) {
-      pushToast('error', '未识别到有效的可执行程序或快捷方式')
+      pushToast('error', tr('toast.noValidFiles'))
       return
     }
     await addAppsFromResolved(res.data, category)
   }
 
-  async function pickAndAddApps(category = '常用工具'): Promise<void> {
+  async function pickAndAddApps(category = DEFAULT_CATEGORY_KEY): Promise<void> {
     const res = await window.workbenchApi.pickLocalFiles()
     if (!res.ok) {
-      pushToast('error', `选择文件失败：${res.error}`)
+      pushToast('error', tr('toast.pickFilesFailed', { error: res.error }))
       return
     }
     if (res.data.length > 0) {
@@ -304,7 +331,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     const trimmedName = payload.name.trim()
     const trimmedTarget = payload.targetPath.trim()
     if (!trimmedName || !trimmedTarget) {
-      pushToast('error', '软件名称和目标路径不能为空')
+      pushToast('error', tr('toast.appNamePathRequired'))
       return false
     }
 
@@ -327,6 +354,8 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       }
     }
 
+    const normalizedCategory = normalizeCategoryKey(payload.category)
+
     if (payload.id) {
       const next = apps.value.map((item) =>
         item.id === payload.id
@@ -338,7 +367,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
               args: payload.args?.trim() || undefined,
               workingDir: payload.workingDir?.trim() || undefined,
               iconDataUrl: resolvedIcon ?? item.iconDataUrl,
-              category: payload.category.trim() || '常用工具'
+              category: normalizedCategory
             }
           : item
       )
@@ -347,7 +376,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
         if (isDirectory) {
           void loadDirectoryPreviews()
         }
-        pushToast('success', `已更新「${trimmedName}」`)
+        pushToast('success', tr('toast.updatedItem', { name: trimmedName }))
       }
       return ok
     }
@@ -360,7 +389,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       args: payload.args?.trim() || undefined,
       workingDir: payload.workingDir?.trim() || undefined,
       iconDataUrl: resolvedIcon,
-      category: payload.category.trim() || '常用工具',
+      category: normalizedCategory,
       order: apps.value.length,
       launchCount: 0,
       createdAt: Date.now()
@@ -370,7 +399,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       if (isDirectory) {
         void loadDirectoryPreviews()
       }
-      pushToast('success', `已添加「${trimmedName}」`)
+      pushToast('success', tr('toast.addedItem', { name: trimmedName }))
     }
     return ok
   }
@@ -387,7 +416,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
         await persistDockItems(cleanedDock)
       }
       if (target) {
-        pushToast('info', `已移除「${target.name}」`)
+        pushToast('info', tr('toast.removedItem', { name: target.name }))
       }
     }
   }
@@ -415,7 +444,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
         return
       }
       apps.value = [...res.data].sort((a, b) => a.order - b.order)
-      pushToast('info', `正在启动「${item.name}」`, 2000)
+      pushToast('info', tr('toast.launchingItem', { name: item.name }), 2000)
       if (settings.value.hideAfterLaunch) {
         await window.workbenchApi.hideWindow()
       }
@@ -440,14 +469,14 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       const res = await window.workbenchApi.refreshAppIcons(appIds ? [...appIds] : undefined)
       if (!res.ok) {
         if (!silent) {
-          pushToast('error', `刷新图标失败：${res.error}`)
+          pushToast('error', tr('toast.refreshIconsFailed', { error: res.error }))
         }
         return
       }
       apps.value = [...res.data].sort((a, b) => a.order - b.order)
       void loadDirectoryPreviews(true)
       if (!silent) {
-        pushToast('success', '已重新提取软件高清图标')
+        pushToast('success', tr('toast.iconsRefreshed'))
       }
     } finally {
       refreshingIcons.value = false
@@ -528,7 +557,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       if (res.data) {
         apps.value = [...res.data].sort((a, b) => a.order - b.order)
       }
-      pushToast('info', `正在启动「${entry.name}」`, 2000)
+      pushToast('info', tr('toast.launchingItem', { name: entry.name }), 2000)
       if (settings.value.hideAfterLaunch) {
         await window.workbenchApi.hideWindow()
       }
@@ -553,7 +582,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
 
   async function pinDirectoryEntryToWorkbench(
     entry: LocalDirectoryEntry,
-    category = '常用工具'
+    category = DEFAULT_CATEGORY_KEY
   ): Promise<void> {
     const resolved: ResolvedFileInfo = {
       name: entry.name,
@@ -579,7 +608,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       }
       applyWorkbenchData(res.data)
       if (!silent) {
-        pushToast('success', '已同步浏览器书签')
+        pushToast('success', tr('toast.bookmarksSynced'))
       }
       return true
     } finally {
@@ -590,7 +619,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   async function persistBookmarks(nextBookmarks: BookmarkNode[]): Promise<boolean> {
     const res = await window.workbenchApi.saveBookmarks(toPlain(nextBookmarks))
     if (!res.ok) {
-      pushToast('error', `保存书签失败：${res.error}`)
+      pushToast('error', tr('toast.saveBookmarksFailed', { error: res.error }))
       return false
     }
     bookmarks.value = res.data
@@ -664,7 +693,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   }): Promise<boolean> {
     const title = payload.title.trim()
     if (!title) {
-      pushToast('error', '标题不能为空')
+      pushToast('error', tr('toast.titleRequired'))
       return false
     }
 
@@ -673,7 +702,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     if (payload.type === 'url') {
       const rawUrl = (payload.url || '').trim()
       if (!rawUrl) {
-        pushToast('error', '网址不能为空')
+        pushToast('error', tr('toast.urlRequired'))
         return false
       }
       const withScheme = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`
@@ -682,7 +711,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
         normalizedUrl = parsed.toString()
         faviconUrl = `https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(parsed.hostname)}`
       } catch {
-        pushToast('error', '请输入合法的 http/https 网址')
+        pushToast('error', tr('toast.invalidHttpUrl'))
         return false
       }
     }
@@ -696,7 +725,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       }))
       const ok = await persistBookmarks(next)
       if (ok) {
-        pushToast('success', `已更新「${title}」`)
+        pushToast('success', tr('toast.updatedItem', { name: title }))
       }
       return ok
     }
@@ -714,7 +743,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     const next = insertNodeIntoFolder(bookmarks.value, payload.parentFolderId ?? null, created)
     const ok = await persistBookmarks(next)
     if (ok) {
-      pushToast('success', `已添加「${title}」`)
+      pushToast('success', tr('toast.addedItem', { name: title }))
     }
     return ok
   }
@@ -729,7 +758,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       if (cleanedDock.length !== dockItems.value.length) {
         await persistDockItems(cleanedDock)
       }
-      pushToast('info', '已删除书签')
+      pushToast('info', tr('toast.bookmarkDeleted'))
     }
   }
 
@@ -751,7 +780,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   async function persistPresets(nextPresets: LaunchPreset[]): Promise<boolean> {
     const res = await window.workbenchApi.savePresets(toPlain(nextPresets))
     if (!res.ok) {
-      pushToast('error', `保存场景组失败：${res.error}`)
+      pushToast('error', tr('toast.savePresetsFailed', { error: res.error }))
       return false
     }
     presets.value = res.data
@@ -767,11 +796,11 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   }): Promise<boolean> {
     const name = payload.name.trim()
     if (!name) {
-      pushToast('error', '场景组名称不能为空')
+      pushToast('error', tr('toast.presetNameRequired'))
       return false
     }
     if (payload.appIds.length === 0 && payload.urls.length === 0) {
-      pushToast('error', '请至少选择 1 个软件或 1 个网址')
+      pushToast('error', tr('toast.presetItemRequired'))
       return false
     }
 
@@ -783,7 +812,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       )
       const ok = await persistPresets(next)
       if (ok) {
-        pushToast('success', `已更新场景组「${name}」`)
+        pushToast('success', tr('toast.presetUpdated', { name }))
       }
       return ok
     }
@@ -798,7 +827,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     }
     const ok = await persistPresets([...presets.value, created])
     if (ok) {
-      pushToast('success', `已创建场景组「${name}」`)
+      pushToast('success', tr('toast.presetCreated', { name }))
     }
     return ok
   }
@@ -807,7 +836,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     const next = presets.value.filter((item) => item.id !== presetId)
     const ok = await persistPresets(next)
     if (ok) {
-      pushToast('info', '已删除场景组')
+      pushToast('info', tr('toast.presetDeleted'))
     }
   }
 
@@ -822,10 +851,15 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       if (summary.failedItems.length > 0) {
         pushToast(
           'error',
-          `「${preset.name}」部分启动失败 (${summary.succeeded}/${summary.total})：${summary.failedItems[0]}`
+          tr('toast.presetLaunchPartialFailed', {
+            name: preset.name,
+            succeeded: summary.succeeded,
+            total: summary.total,
+            firstError: summary.failedItems[0]
+          })
         )
       } else {
-        pushToast('success', `已一键启动「${preset.name}」(${summary.succeeded} 项)`)
+        pushToast('success', tr('toast.presetLaunched', { name: preset.name, count: summary.succeeded }))
         if (settings.value.hideAfterLaunch) {
           await window.workbenchApi.hideWindow()
         }
@@ -846,8 +880,22 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       return false
     }
     settings.value = res.data
-    pushToast('success', '设置已保存')
+    syncDocumentLanguage(resolveRendererLanguage(settings.value.language))
+    pushToast('success', tr('toast.settingsSaved'))
     return true
+  }
+
+  async function setLanguage(language: AppLanguage): Promise<void> {
+    if (settings.value.language === language) {
+      return
+    }
+    settings.value = { ...settings.value, language }
+    syncDocumentLanguage(resolveRendererLanguage(language))
+    const res = await window.workbenchApi.updateSettings({ language })
+    if (res.ok) {
+      settings.value = res.data
+      syncDocumentLanguage(resolveRendererLanguage(settings.value.language))
+    }
   }
 
   async function setDefaultSearchEngine(engine: SearchEngineId): Promise<void> {
@@ -872,7 +920,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   ): Promise<boolean> {
     if (isPinnedToDock(kind, refId)) {
       if (!silent) {
-        pushToast('info', '该快捷图标已固定在底部 Dock 中')
+        pushToast('info', tr('toast.alreadyPinnedDock'))
       }
       return true
     }
@@ -882,7 +930,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     ]
     const ok = await persistDockItems(next)
     if (ok && !silent) {
-      pushToast('success', '已固定到底部 Dock')
+      pushToast('success', tr('toast.pinnedToDock'))
     }
     return ok
   }
@@ -896,7 +944,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     }
     const ok = await persistDockItems(next)
     if (ok) {
-      pushToast('info', '已从底部 Dock 移除')
+      pushToast('info', tr('toast.unpinnedFromDock'))
     }
   }
 
@@ -917,15 +965,15 @@ export const useWorkbenchStore = defineStore('workbench', () => {
 
   async function addAppsAndPinToDock(
     filePaths: string[],
-    category = '常用工具'
+    category = DEFAULT_CATEGORY_KEY
   ): Promise<void> {
     const res = await window.workbenchApi.resolvePaths(filePaths)
     if (!res.ok) {
-      pushToast('error', `解析拖入文件失败：${res.error}`)
+      pushToast('error', tr('toast.resolveDropFailed', { error: res.error }))
       return
     }
     if (res.data.length === 0) {
-      pushToast('error', '未识别到有效的可执行程序或快捷方式')
+      pushToast('error', tr('toast.noValidFiles'))
       return
     }
     const existingTargets = new Map(
@@ -966,34 +1014,34 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     if (pinnedCount > 0) {
       const ok = await persistDockItems(nextDock)
       if (ok) {
-        pushToast('success', `已固定 ${pinnedCount} 个图标到底部 Dock`)
+        pushToast('success', tr('toast.pinnedCountToDock', { count: pinnedCount }))
       }
     } else if (targetAppIds.length > 0) {
-      pushToast('info', '所选项目已固定在底部 Dock 中')
+      pushToast('info', tr('toast.itemsAlreadyPinnedDock'))
     }
   }
 
   async function exportBackup(): Promise<void> {
     const res = await window.workbenchApi.exportData()
     if (!res.ok) {
-      pushToast('error', `导出失败：${res.error}`)
+      pushToast('error', tr('toast.exportFailed', { error: res.error }))
       return
     }
     if (res.data) {
-      pushToast('success', '配置已导出')
+      pushToast('success', tr('toast.exported'))
     }
   }
 
   async function importBackup(): Promise<void> {
     const res = await window.workbenchApi.importData()
     if (!res.ok) {
-      pushToast('error', `导入失败：${res.error}`)
+      pushToast('error', tr('toast.importFailed', { error: res.error }))
       return
     }
     if (res.data) {
       applyWorkbenchData(res.data)
       void loadDirectoryPreviews()
-      pushToast('success', '配置已恢复')
+      pushToast('success', tr('toast.imported'))
     }
   }
 
@@ -1008,7 +1056,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       lastNotifiedAvailableVersion !== next.latestVersion
     ) {
       lastNotifiedAvailableVersion = next.latestVersion
-      pushToast('info', `发现 DockX 新版本 v${next.latestVersion}，可在设置中查看并更新`, 4500)
+      pushToast('info', tr('toast.updateAvailableNotice', { version: next.latestVersion }), 4500)
     }
 
     if (
@@ -1018,7 +1066,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       lastNotifiedDownloadedVersion !== next.latestVersion
     ) {
       lastNotifiedDownloadedVersion = next.latestVersion
-      pushToast('success', `DockX v${next.latestVersion} 已下载完成，随时可在设置中重启安装`, 5000)
+      pushToast('success', tr('toast.updateDownloadedNotice', { version: next.latestVersion }), 5000)
     }
   }
 
@@ -1036,7 +1084,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     const res = await window.workbenchApi.checkForUpdates(manual)
     if (!res.ok) {
       if (manual) {
-        pushToast('error', `检查更新失败：${res.error}`)
+        pushToast('error', tr('toast.updateCheckFailed', { error: res.error }))
       }
       return
     }
@@ -1045,9 +1093,17 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       return
     }
     if (res.data.status === 'not-available') {
-      pushToast('success', `当前已是最新版本 (v${res.data.currentVersion})`)
-    } else if (res.data.status === 'error' && res.data.errorMessage) {
-      pushToast('error', res.data.errorMessage)
+      pushToast('success', tr('toast.alreadyLatestVersion', { version: res.data.currentVersion }))
+    } else if (res.data.status === 'error') {
+      const errorText =
+        res.data.errorCode === 'download_failed'
+          ? tr('mainErrors.updateDownloadFailed')
+          : res.data.errorCode === 'check_failed'
+            ? tr('mainErrors.updateCheckFailed')
+            : res.data.errorMessage
+      if (errorText) {
+        pushToast('error', errorText)
+      }
     }
   }
 
@@ -1112,6 +1168,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     deletePreset,
     launchPresetById,
     updateSettings,
+    setLanguage,
     setDefaultSearchEngine,
     isPinnedToDock,
     pinToDock,
