@@ -6,6 +6,7 @@ export interface AppItem {
   id: string
   name: string
   targetPath: string
+  isDirectory?: boolean
   args?: string
   workingDir?: string
   iconDataUrl?: string
@@ -69,9 +70,37 @@ export interface ResolvedFileInfo {
   name: string
   targetPath: string
   originalPath: string
+  isDirectory?: boolean
   args?: string
   workingDir?: string
   iconDataUrl?: string
+}
+
+export interface LocalDirectoryEntry {
+  name: string
+  targetPath: string
+  originalPath: string
+  isDirectory: boolean
+  args?: string
+  workingDir?: string
+  iconDataUrl?: string
+}
+
+export interface LocalDirectoryListing {
+  dirPath: string
+  entries: LocalDirectoryEntry[]
+}
+
+export interface LocalDirectoryPreviewItem {
+  name: string
+  isDirectory: boolean
+  iconDataUrl?: string
+}
+
+export interface LocalDirectoryPreview {
+  dirPath: string
+  itemCount: number
+  previewItems: LocalDirectoryPreviewItem[]
 }
 
 export interface PresetLaunchSummary {

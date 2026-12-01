@@ -6,10 +6,16 @@ import type {
   BookmarkNode,
   IpcResult,
   LaunchPreset,
+  LocalDirectoryEntry,
   PresetLaunchSummary
 } from '@shared/types'
 import {
+  getDirectoryPreviews,
+  hydrateDirectoryFlags,
   launchApp,
+  launchDirectoryEntry,
+  listLocalDirectory,
+  openDirectoryExternal,
   openInFolder,
   pickLocalFiles,
   refreshIconsForApps,
@@ -60,7 +66,10 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.WORKBENCH_LOAD, async () => {
     try {
       const data = await loadWorkbenchData()
-      return ok(data)
+      return ok({
+        ...data,
+        apps: hydrateDirectoryFlags(data.apps)
+      })
     } catch (err) {
       return fail(err)
     }
@@ -96,7 +105,7 @@ export function registerIpcHandlers(): void {
         ...current,
         apps
       }))
-      return ok(next.apps)
+      return ok(hydrateDirectoryFlags(next.apps))
     } catch (err) {
       return fail(err)
     }
@@ -111,7 +120,7 @@ export function registerIpcHandlers(): void {
         ? current.apps.filter((item) => targetIdSet.has(item.id))
         : current.apps
       if (targets.length === 0) {
-        return ok(current.apps)
+        return ok(hydrateDirectoryFlags(current.apps))
       }
       const refreshed = await refreshIconsForApps(targets)
       const refreshedMap = new Map(refreshed.map((item) => [item.id, item]))
@@ -119,11 +128,74 @@ export function registerIpcHandlers(): void {
         ...data,
         apps: data.apps.map((item) => refreshedMap.get(item.id) ?? item)
       }))
-      return ok(next.apps)
+      return ok(hydrateDirectoryFlags(next.apps))
     } catch (err) {
       return fail(err)
     }
   })
+
+  ipcMain.handle(
+    IPC_CHANNELS.APPS_LIST_DIRECTORY,
+    async (_event, dirPath: string, forceRefresh?: boolean) => {
+      try {
+        const listing = await listLocalDirectory(dirPath, Boolean(forceRefresh))
+        return ok(listing)
+      } catch (err) {
+        return fail(err)
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.APPS_GET_DIRECTORY_PREVIEWS,
+    async (_event, dirPaths: string[], forceRefresh?: boolean) => {
+      try {
+        if (!Array.isArray(dirPaths)) {
+          return ok({})
+        }
+        const previews = await getDirectoryPreviews(dirPaths, Boolean(forceRefresh))
+        return ok(previews)
+      } catch (err) {
+        return fail(err)
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.APPS_LAUNCH_DIRECTORY_ENTRY,
+    async (_event, entry: LocalDirectoryEntry, parentAppId?: string) => {
+      try {
+        await launchDirectoryEntry(entry)
+        if (parentAppId) {
+          const now = Date.now()
+          const next = await saveWorkbenchData((current) => ({
+            ...current,
+            apps: current.apps.map((item) =>
+              item.id === parentAppId
+                ? { ...item, launchCount: (item.launchCount || 0) + 1, lastUsedAt: now }
+                : item
+            )
+          }))
+          return ok(hydrateDirectoryFlags(next.apps))
+        }
+        return ok(null)
+      } catch (err) {
+        return fail(err)
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.APPS_OPEN_DIRECTORY_EXTERNAL,
+    async (_event, dirPath: string) => {
+      try {
+        await openDirectoryExternal(dirPath)
+        return ok(true)
+      } catch (err) {
+        return fail(err)
+      }
+    }
+  )
 
   ipcMain.handle(IPC_CHANNELS.APP_LAUNCH, async (_event, item: AppItem) => {
     try {
@@ -137,7 +209,7 @@ export function registerIpcHandlers(): void {
             : entry
         )
       }))
-      return ok(next.apps)
+      return ok(hydrateDirectoryFlags(next.apps))
     } catch (err) {
       return fail(err)
     }

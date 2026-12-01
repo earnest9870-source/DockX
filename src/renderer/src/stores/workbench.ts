@@ -5,7 +5,11 @@ import type {
   AppSettings,
   BookmarkNode,
   BrowserProfileInfo,
+  IpcResult,
   LaunchPreset,
+  LocalDirectoryEntry,
+  LocalDirectoryListing,
+  LocalDirectoryPreview,
   ResolvedFileInfo,
   WorkbenchData
 } from '@shared/types'
@@ -48,6 +52,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   const error = ref<string | null>(null)
 
   const apps = ref<AppItem[]>([])
+  const directoryPreviews = ref<Record<string, LocalDirectoryPreview>>({})
   const bookmarks = ref<BookmarkNode[]>([])
   const presets = ref<LaunchPreset[]>([])
   const settings = ref<AppSettings>({ ...DEFAULT_SETTINGS })
@@ -102,6 +107,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
         throw new Error(res.error)
       }
       applyWorkbenchData(res.data)
+      void loadDirectoryPreviews()
       const detected = await detectProfiles()
 
       // 首次使用时若暂无书签且探测到了 Chrome/Edge 书签文件，自动静默同步一次
@@ -162,6 +168,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
         id: createId('app'),
         name: info.name,
         targetPath: info.targetPath,
+        isDirectory: info.isDirectory,
         args: info.args,
         workingDir: info.workingDir,
         iconDataUrl: info.iconDataUrl,
@@ -179,6 +186,9 @@ export const useWorkbenchStore = defineStore('workbench', () => {
 
     const ok = await persistApps([...apps.value, ...additions])
     if (ok) {
+      if (additions.some((item) => item.isDirectory)) {
+        void loadDirectoryPreviews()
+      }
       const tip =
         skipped > 0
           ? `已添加 ${additions.length} 个工具（跳过 ${skipped} 个重复项）`
@@ -228,11 +238,22 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       return false
     }
 
+    const existingApp = payload.id ? apps.value.find((item) => item.id === payload.id) : undefined
+    const targetChanged =
+      !existingApp || existingApp.targetPath.trim().toLowerCase() !== trimmedTarget.toLowerCase()
+
     let resolvedIcon = payload.iconDataUrl
-    if (!resolvedIcon) {
+    let isDirectory = existingApp?.isDirectory
+    if (!resolvedIcon || targetChanged) {
       const resolved = await window.workbenchApi.resolvePaths([trimmedTarget])
-      if (resolved.ok && resolved.data[0]?.iconDataUrl) {
-        resolvedIcon = resolved.data[0].iconDataUrl
+      const first = resolved.ok ? resolved.data[0] : undefined
+      if (first) {
+        if (!resolvedIcon && first.iconDataUrl) {
+          resolvedIcon = first.iconDataUrl
+        }
+        isDirectory = first.isDirectory
+      } else if (targetChanged) {
+        isDirectory = undefined
       }
     }
 
@@ -243,6 +264,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
               ...item,
               name: trimmedName,
               targetPath: trimmedTarget,
+              isDirectory,
               args: payload.args?.trim() || undefined,
               workingDir: payload.workingDir?.trim() || undefined,
               iconDataUrl: resolvedIcon ?? item.iconDataUrl,
@@ -252,6 +274,9 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       )
       const ok = await persistApps(next)
       if (ok) {
+        if (isDirectory) {
+          void loadDirectoryPreviews()
+        }
         pushToast('success', `已更新「${trimmedName}」`)
       }
       return ok
@@ -261,6 +286,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       id: createId('app'),
       name: trimmedName,
       targetPath: trimmedTarget,
+      isDirectory,
       args: payload.args?.trim() || undefined,
       workingDir: payload.workingDir?.trim() || undefined,
       iconDataUrl: resolvedIcon,
@@ -271,6 +297,9 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     }
     const ok = await persistApps([...apps.value, created])
     if (ok) {
+      if (isDirectory) {
+        void loadDirectoryPreviews()
+      }
       pushToast('success', `已添加「${trimmedName}」`)
     }
     return ok
@@ -338,12 +367,105 @@ export const useWorkbenchStore = defineStore('workbench', () => {
         return
       }
       apps.value = [...res.data].sort((a, b) => a.order - b.order)
+      void loadDirectoryPreviews(true)
       if (!silent) {
         pushToast('success', '已重新提取软件高清图标')
       }
     } finally {
       refreshingIcons.value = false
     }
+  }
+
+  async function loadDirectoryPreviews(forceRefresh = false): Promise<void> {
+    const dirPaths = apps.value.filter((item) => item.isDirectory).map((item) => item.targetPath)
+    if (dirPaths.length === 0) {
+      return
+    }
+    try {
+      const res = await window.workbenchApi.getDirectoryPreviews(dirPaths, forceRefresh)
+      if (res.ok) {
+        directoryPreviews.value = {
+          ...directoryPreviews.value,
+          ...res.data
+        }
+      }
+    } catch {
+      // 预览刷新失败不打断主界面交互
+    }
+  }
+
+  async function listLocalDirectory(
+    dirPath: string,
+    forceRefresh = false
+  ): Promise<IpcResult<LocalDirectoryListing>> {
+    const res = await window.workbenchApi.listDirectory(dirPath, forceRefresh)
+    if (res.ok) {
+      directoryPreviews.value = {
+        ...directoryPreviews.value,
+        [dirPath]: {
+          dirPath,
+          itemCount: res.data.entries.length,
+          previewItems: res.data.entries.slice(0, 9).map((entry) => ({
+            name: entry.name,
+            isDirectory: entry.isDirectory,
+            iconDataUrl: entry.iconDataUrl
+          }))
+        }
+      }
+    }
+    return res
+  }
+
+  async function launchDirectoryEntry(
+    entry: LocalDirectoryEntry,
+    parentAppId?: string
+  ): Promise<void> {
+    try {
+      const res = await window.workbenchApi.launchDirectoryEntry(toPlain(entry), parentAppId)
+      if (!res.ok) {
+        pushToast('error', res.error)
+        return
+      }
+      if (res.data) {
+        apps.value = [...res.data].sort((a, b) => a.order - b.order)
+      }
+      pushToast('info', `正在启动「${entry.name}」`, 2000)
+      if (settings.value.hideAfterLaunch) {
+        await window.workbenchApi.hideWindow()
+      }
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  async function openDirectoryExternal(dirPath: string): Promise<void> {
+    const res = await window.workbenchApi.openDirectoryExternal(dirPath)
+    if (!res.ok) {
+      pushToast('error', res.error)
+    }
+  }
+
+  async function openPathInFolder(targetPath: string): Promise<void> {
+    const res = await window.workbenchApi.openInFolder(targetPath)
+    if (!res.ok) {
+      pushToast('error', res.error)
+    }
+  }
+
+  async function pinDirectoryEntryToWorkbench(
+    entry: LocalDirectoryEntry,
+    category = '常用工具'
+  ): Promise<void> {
+    const resolved: ResolvedFileInfo = {
+      name: entry.name,
+      targetPath: entry.targetPath,
+      originalPath: entry.originalPath,
+      isDirectory: entry.isDirectory,
+      args: entry.args,
+      workingDir: entry.workingDir,
+      iconDataUrl: entry.iconDataUrl
+    }
+    await addAppsFromResolved([resolved], category)
   }
 
   async function syncBookmarks(explicitPath?: string, silent = false): Promise<boolean> {
@@ -642,6 +764,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     }
     if (res.data) {
       applyWorkbenchData(res.data)
+      void loadDirectoryPreviews()
       pushToast('success', '配置已恢复')
     }
   }
@@ -652,6 +775,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     refreshingIcons,
     error,
     apps,
+    directoryPreviews,
     bookmarks,
     presets,
     settings,
@@ -673,6 +797,12 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     launchAppItem,
     openAppFolder,
     refreshAppIcons,
+    loadDirectoryPreviews,
+    listLocalDirectory,
+    launchDirectoryEntry,
+    openDirectoryExternal,
+    openPathInFolder,
+    pinDirectoryEntryToWorkbench,
     syncBookmarks,
     upsertBookmark,
     deleteBookmark,

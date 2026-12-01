@@ -2,7 +2,13 @@ import { app, dialog, shell, BrowserWindow } from 'electron'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import type { AppItem, ResolvedFileInfo } from '@shared/types'
+import type {
+  AppItem,
+  LocalDirectoryEntry,
+  LocalDirectoryListing,
+  LocalDirectoryPreview,
+  ResolvedFileInfo
+} from '@shared/types'
 
 function parseCommandArgs(rawArgs: string): string[] {
   const result: string[] = []
@@ -213,7 +219,7 @@ async function extractWindowsIconsBatch(paths: string[]): Promise<Map<string, st
           // 忽略超时终止异常
         }
         finish(iconMap)
-      }, 10000)
+      }, 20000)
 
       child.stdout.setEncoding('utf-8')
       child.stdout.on('data', (chunk: string) => {
@@ -284,9 +290,18 @@ interface PendingResolvedEntry {
   name: string
   targetPath: string
   originalPath: string
+  isDirectory: boolean
   args?: string
   workingDir?: string
   iconCandidates: string[]
+}
+
+function isTargetDirectory(targetPath: string): boolean {
+  try {
+    return Boolean(targetPath) && fs.existsSync(targetPath) && fs.statSync(targetPath).isDirectory()
+  } catch {
+    return false
+  }
 }
 
 export async function resolveFilePaths(filePaths: string[]): Promise<ResolvedFileInfo[]> {
@@ -343,6 +358,7 @@ export async function resolveFilePaths(filePaths: string[]): Promise<ResolvedFil
       name: baseName,
       targetPath,
       originalPath,
+      isDirectory: isTargetDirectory(targetPath),
       args,
       workingDir,
       iconCandidates
@@ -358,6 +374,7 @@ export async function resolveFilePaths(filePaths: string[]): Promise<ResolvedFil
       name: item.name,
       targetPath: item.targetPath,
       originalPath: item.originalPath,
+      isDirectory: item.isDirectory,
       args: item.args,
       workingDir: item.workingDir,
       iconDataUrl
@@ -365,6 +382,190 @@ export async function resolveFilePaths(filePaths: string[]): Promise<ResolvedFil
   }
 
   return resolved
+}
+
+export function hydrateDirectoryFlags(apps: AppItem[]): AppItem[] {
+  return apps.map((item) => ({
+    ...item,
+    isDirectory: isTargetDirectory(item.targetPath)
+  }))
+}
+
+const IGNORED_FILENAMES = new Set(['desktop.ini', 'thumbs.db', '.ds_store'])
+
+const directoryListingCache = new Map<
+  string,
+  { mtimeMs: number; listing: LocalDirectoryListing }
+>()
+const directoryPreviewCache = new Map<
+  string,
+  { mtimeMs: number; preview: LocalDirectoryPreview }
+>()
+
+function normalizeDirKey(dirPath: string): string {
+  return path.resolve(dirPath).toLowerCase()
+}
+
+function isIgnoredEntryName(name: string): boolean {
+  const lower = name.toLowerCase()
+  return IGNORED_FILENAMES.has(lower) || lower.startsWith('.') || lower.startsWith('~$')
+}
+
+function compareEntriesZh<T extends { name: string; isDirectory: boolean }>(a: T, b: T): number {
+  if (a.isDirectory !== b.isDirectory) {
+    return a.isDirectory ? -1 : 1
+  }
+  return a.name.localeCompare(b.name, 'zh-CN', { numeric: true, sensitivity: 'base' })
+}
+
+async function readFilteredDirectoryChildren(
+  dirPath: string
+): Promise<{ mtimeMs: number; childPaths: string[] }> {
+  const trimmed = dirPath.trim()
+  if (!trimmed || !fs.existsSync(trimmed)) {
+    throw new Error(`找不到文件夹：${trimmed}`)
+  }
+  const dirStat = await fs.promises.stat(trimmed)
+  if (!dirStat.isDirectory()) {
+    throw new Error(`目标路径不是文件夹：${trimmed}`)
+  }
+
+  const dirents = await fs.promises.readdir(trimmed, { withFileTypes: true })
+  const items = dirents
+    .filter((entry) => !isIgnoredEntryName(entry.name))
+    .map((entry) => ({
+      name: entry.name,
+      isDirectory: entry.isDirectory(),
+      fullPath: path.join(trimmed, entry.name)
+    }))
+    .sort(compareEntriesZh)
+
+  return {
+    mtimeMs: dirStat.mtimeMs,
+    childPaths: items.map((item) => item.fullPath)
+  }
+}
+
+function buildPreviewFromEntries(
+  dirPath: string,
+  entries: LocalDirectoryEntry[]
+): LocalDirectoryPreview {
+  return {
+    dirPath,
+    itemCount: entries.length,
+    previewItems: entries.slice(0, 9).map((entry) => ({
+      name: entry.name,
+      isDirectory: entry.isDirectory,
+      iconDataUrl: entry.iconDataUrl
+    }))
+  }
+}
+
+export async function listLocalDirectory(
+  dirPath: string,
+  forceRefresh = false
+): Promise<LocalDirectoryListing> {
+  const trimmed = dirPath.trim()
+  if (!trimmed || !fs.existsSync(trimmed)) {
+    throw new Error(`找不到文件夹：${trimmed}`)
+  }
+  const dirStat = await fs.promises.stat(trimmed)
+  if (!dirStat.isDirectory()) {
+    throw new Error(`目标路径不是文件夹：${trimmed}`)
+  }
+
+  const key = normalizeDirKey(trimmed)
+  if (!forceRefresh) {
+    const cached = directoryListingCache.get(key)
+    if (cached && cached.mtimeMs === dirStat.mtimeMs) {
+      return {
+        dirPath: trimmed,
+        entries: cached.listing.entries
+      }
+    }
+  }
+
+  const { mtimeMs, childPaths } = await readFilteredDirectoryChildren(trimmed)
+  const resolved = await resolveFilePaths(childPaths)
+  const entries: LocalDirectoryEntry[] = resolved
+    .map((item) => ({
+      name: item.name,
+      targetPath: item.targetPath,
+      originalPath: item.originalPath,
+      isDirectory: Boolean(item.isDirectory),
+      args: item.args,
+      workingDir: item.workingDir,
+      iconDataUrl: item.iconDataUrl
+    }))
+    .sort(compareEntriesZh)
+
+  const listing: LocalDirectoryListing = {
+    dirPath: trimmed,
+    entries
+  }
+
+  directoryListingCache.set(key, { mtimeMs, listing })
+  directoryPreviewCache.set(key, {
+    mtimeMs,
+    preview: buildPreviewFromEntries(trimmed, entries)
+  })
+
+  return listing
+}
+
+export async function getDirectoryPreviews(
+  dirPaths: string[],
+  forceRefresh = false
+): Promise<Record<string, LocalDirectoryPreview>> {
+  const uniqueDirs = Array.from(new Set(dirPaths.map((item) => item.trim()).filter(Boolean)))
+  const result: Record<string, LocalDirectoryPreview> = {}
+
+  for (const dirPath of uniqueDirs) {
+    try {
+      if (!fs.existsSync(dirPath)) {
+        continue
+      }
+      const dirStat = await fs.promises.stat(dirPath)
+      if (!dirStat.isDirectory()) {
+        continue
+      }
+
+      const key = normalizeDirKey(dirPath)
+      if (!forceRefresh) {
+        const cachedListing = directoryListingCache.get(key)
+        if (cachedListing && cachedListing.mtimeMs === dirStat.mtimeMs) {
+          result[dirPath] = buildPreviewFromEntries(dirPath, cachedListing.listing.entries)
+          continue
+        }
+        const cachedPreview = directoryPreviewCache.get(key)
+        if (cachedPreview && cachedPreview.mtimeMs === dirStat.mtimeMs) {
+          result[dirPath] = {
+            ...cachedPreview.preview,
+            dirPath
+          }
+          continue
+        }
+      }
+
+      const { mtimeMs, childPaths } = await readFilteredDirectoryChildren(dirPath)
+      const previewResolved = await resolveFilePaths(childPaths.slice(0, 9))
+      const preview: LocalDirectoryPreview = {
+        dirPath,
+        itemCount: childPaths.length,
+        previewItems: previewResolved.map((item) => ({
+          name: item.name,
+          isDirectory: Boolean(item.isDirectory),
+          iconDataUrl: item.iconDataUrl
+        }))
+      }
+      directoryPreviewCache.set(key, { mtimeMs, preview })
+      result[dirPath] = preview
+    } catch {
+      // 单个目录不可访问或权限不足时跳过，避免阻断其他预览加载
+    }
+  }
+
+  return result
 }
 
 export async function refreshIconsForApps(apps: AppItem[]): Promise<AppItem[]> {
@@ -451,4 +652,43 @@ export function openInFolder(targetPath: string): void {
     throw new Error(`找不到文件或目录：${trimmed}`)
   }
   shell.showItemInFolder(trimmed)
+}
+
+export async function launchDirectoryEntry(entry: LocalDirectoryEntry): Promise<void> {
+  const target = entry.targetPath.trim()
+  if (!target) {
+    throw new Error(`「${entry.name}」的启动路径为空`)
+  }
+  if (!fs.existsSync(target)) {
+    throw new Error(`找不到目标路径：${target}`)
+  }
+
+  const minimalApp: AppItem = {
+    id: target,
+    name: entry.name,
+    targetPath: target,
+    isDirectory: entry.isDirectory,
+    args: entry.args,
+    workingDir: entry.workingDir,
+    category: '',
+    order: 0,
+    launchCount: 0,
+    createdAt: 0
+  }
+  await launchApp(minimalApp)
+}
+
+export async function openDirectoryExternal(dirPath: string): Promise<void> {
+  const trimmed = dirPath.trim()
+  if (!trimmed || !fs.existsSync(trimmed)) {
+    throw new Error(`找不到文件夹：${trimmed}`)
+  }
+  const dirStat = await fs.promises.stat(trimmed)
+  if (!dirStat.isDirectory()) {
+    throw new Error(`目标路径不是文件夹：${trimmed}`)
+  }
+  const errorMessage = await shell.openPath(trimmed)
+  if (errorMessage) {
+    throw new Error(`打开文件夹失败：${errorMessage}`)
+  }
 }

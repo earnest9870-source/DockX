@@ -12,7 +12,7 @@ import {
   Sparkles,
   Upload
 } from 'lucide-vue-next'
-import type { AppItem, BookmarkNode, LaunchPreset } from '@shared/types'
+import type { AppItem, BookmarkNode, LaunchPreset, LocalDirectoryEntry } from '@shared/types'
 import { useWorkbenchStore, type WorkbenchTab } from '@/stores/workbench'
 import { flattenBookmarkUrls, fuzzyMatchText } from '@/utils/favicon'
 import AppCard from '@/components/AppCard.vue'
@@ -22,6 +22,7 @@ import BookmarkEditModal from '@/components/BookmarkEditModal.vue'
 import ContextMenu, { type ContextMenuItem } from '@/components/ContextMenu.vue'
 import FolderModal from '@/components/FolderModal.vue'
 import LaunchpadHeader from '@/components/LaunchpadHeader.vue'
+import LocalFolderModal from '@/components/LocalFolderModal.vue'
 import PresetModal from '@/components/PresetModal.vue'
 import SettingsModal from '@/components/SettingsModal.vue'
 import ToastContainer from '@/components/ToastContainer.vue'
@@ -35,6 +36,7 @@ let dragCounter = 0
 
 // 弹窗状态
 const activeFolder = ref<BookmarkNode | null>(null)
+const activeLocalFolder = ref<AppItem | null>(null)
 const appModalOpen = ref(false)
 const editingApp = ref<AppItem | null>(null)
 const bookmarkModalOpen = ref(false)
@@ -178,17 +180,79 @@ function openEditPresetModal(preset: LaunchPreset): void {
 }
 
 function showAppContextMenu(event: MouseEvent, app: AppItem): void {
+  const items: ContextMenuItem[] = app.isDirectory
+    ? [
+        {
+          label: '在窗口中打开',
+          action: () => {
+            activeLocalFolder.value = app
+          }
+        },
+        {
+          label: '在资源管理器中打开',
+          action: () => void store.openDirectoryExternal(app.targetPath)
+        },
+        {
+          label: '刷新文件夹内容',
+          action: () => void store.loadDirectoryPreviews(true)
+        },
+        { label: '编辑工具信息', action: () => openEditAppModal(app) },
+        { label: '从工作台移除', danger: true, action: () => void store.deleteApp(app.id) }
+      ]
+    : [
+        { label: '立即启动', action: () => void store.launchAppItem(app) },
+        { label: '打开所在文件夹', action: () => void store.openAppFolder(app) },
+        { label: '重新提取图标', action: () => void store.refreshAppIcons([app.id]) },
+        { label: '编辑工具信息', action: () => openEditAppModal(app) },
+        { label: '从工作台移除', danger: true, action: () => void store.deleteApp(app.id) }
+      ]
+
   contextMenu.value = {
     visible: true,
     x: event.clientX,
     y: event.clientY,
-    items: [
-      { label: '立即启动', action: () => void store.launchAppItem(app) },
-      { label: '打开所在文件夹', action: () => void store.openAppFolder(app) },
-      { label: '重新提取图标', action: () => void store.refreshAppIcons([app.id]) },
-      { label: '编辑工具信息', action: () => openEditAppModal(app) },
-      { label: '从工作台移除', danger: true, action: () => void store.deleteApp(app.id) }
-    ]
+    items
+  }
+}
+
+function showLocalEntryContextMenu(
+  event: MouseEvent,
+  entry: LocalDirectoryEntry,
+  openSubDir: () => void
+): void {
+  const category = store.selectedCategory === '全部' ? '常用工具' : store.selectedCategory
+  const items: ContextMenuItem[] = entry.isDirectory
+    ? [
+        { label: '在窗口中打开', action: openSubDir },
+        {
+          label: '在资源管理器中打开',
+          action: () => void store.openDirectoryExternal(entry.targetPath)
+        },
+        {
+          label: '固定到主工作台',
+          action: () => void store.pinDirectoryEntryToWorkbench(entry, category)
+        }
+      ]
+    : [
+        {
+          label: '立即启动',
+          action: () => void store.launchDirectoryEntry(entry, activeLocalFolder.value?.id)
+        },
+        {
+          label: '打开所在位置',
+          action: () => void store.openPathInFolder(entry.originalPath)
+        },
+        {
+          label: '固定到主工作台',
+          action: () => void store.pinDirectoryEntryToWorkbench(entry, category)
+        }
+      ]
+
+  contextMenu.value = {
+    visible: true,
+    x: event.clientX,
+    y: event.clientY,
+    items
   }
 }
 
@@ -322,7 +386,11 @@ function launchHighlightedSearchResult(): void {
   const item = searchResultItems.value[searchHighlightIndex.value]
   if (!item) return
   if (item.kind === 'app') {
-    void store.launchAppItem(item.app)
+    if (item.app.isDirectory) {
+      activeLocalFolder.value = item.app
+    } else {
+      void store.launchAppItem(item.app)
+    }
   } else if (item.node.url) {
     void store.openBookmarkUrl(item.node.url)
   }
@@ -368,7 +436,12 @@ function handleGlobalKeyDown(event: KeyboardEvent): void {
     return
   }
 
-  if (isSearching.value && searchResultItems.value.length > 0) {
+  if (
+    isSearching.value &&
+    !activeLocalFolder.value &&
+    !activeFolder.value &&
+    searchResultItems.value.length > 0
+  ) {
     if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
       event.preventDefault()
       searchHighlightIndex.value =
@@ -408,6 +481,10 @@ function handleGlobalKeyDown(event: KeyboardEvent): void {
     }
     if (settingsOpen.value) {
       closeSettingsModal()
+      return
+    }
+    if (activeLocalFolder.value) {
+      activeLocalFolder.value = null
       return
     }
     if (activeFolder.value) {
@@ -570,7 +647,13 @@ onBeforeUnmount(() => {
                 :icon-size="store.settings.iconSize"
                 :is-light-theme="isLightTheme"
                 :highlighted="idx === searchHighlightIndex"
+                :folder-preview="
+                  entry.app.isDirectory
+                    ? store.directoryPreviews[entry.app.targetPath]
+                    : undefined
+                "
                 @launch="void store.launchAppItem($event)"
+                @open-folder="activeLocalFolder = $event"
                 @contextmenu="showAppContextMenu"
               />
               <BookmarkCard
@@ -727,7 +810,11 @@ onBeforeUnmount(() => {
               :app="app"
               :icon-size="store.settings.iconSize"
               :is-light-theme="isLightTheme"
+              :folder-preview="
+                app.isDirectory ? store.directoryPreviews[app.targetPath] : undefined
+              "
               @launch="void store.launchAppItem($event)"
+              @open-folder="activeLocalFolder = $event"
               @contextmenu="showAppContextMenu"
               @drag-start-app="dragAppId = $event"
               @drop-on-app="void handleDropOnApp($event)"
@@ -824,6 +911,16 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 各类毛玻璃弹层 -->
+    <LocalFolderModal
+      :root-app="activeLocalFolder"
+      :icon-size="store.settings.iconSize"
+      :is-light-theme="isLightTheme"
+      @close="activeLocalFolder = null"
+      @launch-entry="(entry, parentAppId) => void store.launchDirectoryEntry(entry, parentAppId)"
+      @open-external="(dirPath) => void store.openDirectoryExternal(dirPath)"
+      @entry-contextmenu="showLocalEntryContextMenu"
+    />
+
     <FolderModal
       :root-folder="activeFolder"
       :all-bookmarks="store.bookmarks"

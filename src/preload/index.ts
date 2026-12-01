@@ -7,6 +7,9 @@ import type {
   BrowserProfileInfo,
   IpcResult,
   LaunchPreset,
+  LocalDirectoryEntry,
+  LocalDirectoryListing,
+  LocalDirectoryPreview,
   PresetLaunchSummary,
   ResolvedFileInfo,
   WorkbenchData
@@ -18,6 +21,16 @@ export interface WorkbenchApi {
   pickLocalFiles: () => Promise<IpcResult<ResolvedFileInfo[]>>
   saveApps: (apps: AppItem[]) => Promise<IpcResult<AppItem[]>>
   refreshAppIcons: (appIds?: string[]) => Promise<IpcResult<AppItem[]>>
+  listDirectory: (dirPath: string, forceRefresh?: boolean) => Promise<IpcResult<LocalDirectoryListing>>
+  getDirectoryPreviews: (
+    dirPaths: string[],
+    forceRefresh?: boolean
+  ) => Promise<IpcResult<Record<string, LocalDirectoryPreview>>>
+  launchDirectoryEntry: (
+    entry: LocalDirectoryEntry,
+    parentAppId?: string
+  ) => Promise<IpcResult<AppItem[] | null>>
+  openDirectoryExternal: (dirPath: string) => Promise<IpcResult<boolean>>
   launchApp: (item: AppItem) => Promise<IpcResult<AppItem[]>>
   openInFolder: (targetPath: string) => Promise<IpcResult<boolean>>
   detectBookmarks: () => Promise<IpcResult<BrowserProfileInfo[]>>
@@ -42,6 +55,14 @@ const workbenchApi: WorkbenchApi = {
   pickLocalFiles: () => ipcRenderer.invoke(IPC_CHANNELS.APPS_PICK_FILES),
   saveApps: (apps) => ipcRenderer.invoke(IPC_CHANNELS.APPS_SAVE, apps),
   refreshAppIcons: (appIds) => ipcRenderer.invoke(IPC_CHANNELS.APPS_REFRESH_ICONS, appIds),
+  listDirectory: (dirPath, forceRefresh) =>
+    ipcRenderer.invoke(IPC_CHANNELS.APPS_LIST_DIRECTORY, dirPath, forceRefresh),
+  getDirectoryPreviews: (dirPaths, forceRefresh) =>
+    ipcRenderer.invoke(IPC_CHANNELS.APPS_GET_DIRECTORY_PREVIEWS, dirPaths, forceRefresh),
+  launchDirectoryEntry: (entry, parentAppId) =>
+    ipcRenderer.invoke(IPC_CHANNELS.APPS_LAUNCH_DIRECTORY_ENTRY, entry, parentAppId),
+  openDirectoryExternal: (dirPath) =>
+    ipcRenderer.invoke(IPC_CHANNELS.APPS_OPEN_DIRECTORY_EXTERNAL, dirPath),
   launchApp: (item) => ipcRenderer.invoke(IPC_CHANNELS.APP_LAUNCH, item),
   openInFolder: (targetPath) => ipcRenderer.invoke(IPC_CHANNELS.APP_OPEN_IN_FOLDER, targetPath),
   detectBookmarks: () => ipcRenderer.invoke(IPC_CHANNELS.BOOKMARKS_DETECT),
