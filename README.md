@@ -65,7 +65,7 @@ pnpm pack:win
 ## 目录结构
 
 ```text
-local-workbench/
+DockX/
 ├── build/                          # Windows 打包图标资产（icon.ico / icon.png）
 ├── resources/                      # 主进程窗口与托盘图标资源
 ├── docs/images/                    # README 界面预览截图
