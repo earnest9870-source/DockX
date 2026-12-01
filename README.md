@@ -1,54 +1,94 @@
-# 本地工作台 (Local Workbench)
+# DockX
 
-一款基于 **Electron + Vue 3 + TypeScript + Tailwind CSS** 打造的 **macOS Launchpad 风格** Windows 本地桌面工作台，将常用本地软件快捷方式与浏览器书签聚合于同一毛玻璃启动面板中。
+一款基于 **Electron + Vue 3 + TypeScript + Tailwind CSS** 打造的 **macOS 风格 Windows 极简桌面工作台与多标签轻量浏览器**——将居中双引擎搜索、底部悬浮 Dock、本地软件与文件夹快捷启动、Chrome / Edge 书签聚合收纳进同一高效桌面空间。
+
+> 如果 **DockX** 让你的桌面更清爽、日常启动软件和查资料更顺手，欢迎点击页面右上角点亮一颗 **⭐ Star** 支持一下作者！你的每一个 Star 都是持续打磨和更新的最大动力。
+
+---
 
 ## 界面预览
 
-### 主工作台（本地工具与书签文件夹）
-![主界面预览](./docs/images/workbench-main.png)
+### 1. 极简桌面首页（居中搜索引擎与底部 macOS 悬浮 Dock）
+![DockX 极简桌面首页](./docs/images/dockx-home.png)
 
-### 工作台设置（快捷键、主题与背景不透明度）
-![设置面板预览](./docs/images/workbench-settings.png)
+### 2. Launchpad 启动台（本地工具、3×3 文件夹与浏览器书签）
+![DockX 启动台视图](./docs/images/dockx-launchpad.png)
+
+### 3. 内置多标签轻量浏览器（地址直达、多页切换与一键外部打开）
+![DockX 内置多标签浏览器](./docs/images/dockx-browser.png)
+
+### 4. 工作台设置（快捷键、内置/外部浏览器切换与主题）
+![DockX 设置面板](./docs/images/dockx-settings.png)
+
+---
 
 ## 核心特性
 
-- **本地软件快捷启动**：支持直接把桌面 `.lnk` 快捷方式、`.exe` 程序或本地文件夹拖拽进窗口自动收录；通过 Windows 原生 `IShellItemImageFactory` 提取 128×128 高清透明图标，支持拖拽排序、自定义分组与右键管理。
-- **浏览器书签聚合**：自动探测本机 Chrome / Edge `Bookmarks` 文件并一键同步目录树，完整还原 macOS Launchpad 标志性的 **3×3 缩略图毛玻璃文件夹** 与面包屑展开弹窗，支持手动增删改及离线首字母降级图标。
-- **全局即时检索**：内置胶囊搜索框（快捷键 `Ctrl+K` 或 `/` 聚焦），同时检索所有本地工具与多级书签，支持方向键高亮切换与 `Enter` 立即打开。
-- **一键场景工作组**：可将多个本地工具与常用网址绑定为场景组，点击卡片一键同时启动整套工作环境。
-- **桌面级常驻体验**：支持深空毛玻璃、极光渐变、浅色磨砂三套主题与背景不透明度调节（40%–100%）、无边框全屏铺满/还原、系统托盘常驻、开机自启、全局呼出快捷键（默认 `Alt+Space`）及配置 JSON 一键导入导出。
+- **极简桌面与双引擎搜索**：首页居中展示简洁时钟与搜索框，支持一键或按 `Tab` 键秒切 **百度 / Google**，自动识别关键词搜索与域名、`localhost`、局域网 IP 地址直达。
+- **内置多标签极简浏览器**：基于 Electron `<webview>` 独立渲染，支持多标签页保活切换、地址栏直达、前进/后退/刷新与网页登录态持久化；自动拦截 `target="_blank"` 新窗口转为内置新标签，并提供「在外部默认浏览器打开」兜底及设置页全局开关。
+- **macOS 风格底部悬浮 Dock**：支持鼠标悬停波浪放大动效、名称气泡、图标拖拽重排、外部文件直接拖入固定、右键快捷操作以及可视化 Dock 图标管理弹窗。
+- **本地软件与 3×3 文件夹内置弹窗**：支持把 `.lnk` 快捷方式、`.exe` 程序、`.bat`/`.cmd` 脚本或本地文件夹拖入窗口自动收录，通过 Windows 原生 `IShellItemImageFactory` 提取高清图标；本地文件夹自动以 **3×3 九宫格缩略图 + 数量角标**展示，点击直接弹出软件内置毛玻璃图标窗（支持子目录钻入、面包屑返回、目录内筛选与缓存秒开），告别频繁弹出系统资源管理器。
+- **Chrome / Edge 书签聚合 & 一键场景组**：自动探测并同步本机浏览器 `Bookmarks` 目录树，支持 `Ctrl+K` 全局检索本地软件与多级书签；可将多个软件与常用网址绑定为「一键场景组」，点击即可同时拉起整套工作环境。
+- **流畅常驻体验**：采用高性能原生不透明窗口与页面保活瞬切设计，支持深空、极光、浅色三套主题、全局呼出快捷键（默认 `Alt+Space`）、系统托盘常驻、开机自启与配置 JSON 一键导入导出。
+
+---
 
 ## 技术栈
 
 - **桌面底座**：Electron 34 + `electron-vite` + `electron-builder`
 - **前端界面**：Vue 3 (`<script setup lang="ts">`) + Pinia + Tailwind CSS + `lucide-vue-next`
-- **本地存储**：主进程串行队列原子写入 `userData/workbench-data.json`
+- **本地存储**：主进程串行队列原子写入 `userData/workbench-data.json`（兼容旧版 `Local Workbench` 配置自动迁移）
+
+---
 
 ## 本地开发与打包
 
-```bash
+推荐使用 `pnpm` 进行依赖安装与构建（国内网络安装 Electron 建议先配置镜像环境变量）：
+
+```powershell
+# 可选：配置 Electron 国内下载镜像（避免下载二进制超时）
+$env:ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/"
+$env:ELECTRON_BUILDER_BINARIES_MIRROR="https://npmmirror.com/mirrors/electron-builder-binaries/"
+
 # 安装依赖
-npm install
+pnpm install
 
 # 启动开发模式
-npm run dev
+pnpm dev
 
 # 构建并打包 Windows 安装包与便携版 (.exe)
-npm run pack:win
+pnpm pack:win
 ```
+
+---
 
 ## 目录结构
 
 ```text
 local-workbench/
+├── build/                          # Windows 打包图标资产（icon.ico / icon.png）
+├── resources/                      # 主进程窗口与托盘图标资源
+├── docs/images/                    # README 界面预览截图
 ├── src/
-│   ├── main/        # Electron 主进程（窗口、托盘、快捷键、图标提取、书签解析、JSON 原子存储）
-│   ├── preload/     # contextBridge 安全桥接与 webUtils.getPathForFile 封装
-│   ├── shared/      # 共享 TypeScript 类型与 IPC 通道定义
-│   └── renderer/    # Vue 3 + Pinia + Tailwind CSS Launchpad 前端界面
+│   ├── main/                       # Electron 主进程（窗口、托盘、快捷键、图标提取、目录扫描、书签同步、JSON 原子存储）
+│   ├── preload/                    # contextBridge 安全桥接与 webUtils.getPathForFile 封装
+│   ├── shared/                     # 共享 TypeScript 类型与 IPC 通道定义
+│   └── renderer/                   # Vue 3 + Pinia + Tailwind CSS 前端界面（首页搜索、Dock、内置浏览器、启动台）
 ├── electron.vite.config.ts
 └── electron-builder.yml
 ```
+
+---
+
+## 支持项目
+
+开源不易，这个项目也是作者为了打造自己趁手的 Windows 桌面工作台一点点打磨出来的：
+
+- 如果 **DockX** 对你的日常办公或开发效率有所帮助，请给项目点一个 **⭐ Star**，让更多喜欢折腾极简桌面工具的朋友看到它！
+- 使用中遇到任何问题、Bug 或有好点子，欢迎随时提交 **Issue** 或 **Pull Request** 一起完善。
+- 也欢迎把仓库分享给身边的朋友或同事，感谢你的支持！
+
+---
 
 ## 开源协议
 
