@@ -32,12 +32,12 @@ const menuStyle = computed(() => {
 <template>
   <div v-if="props.visible" class="fixed inset-0 z-50" @click="emit('close')" @contextmenu.prevent="emit('close')">
     <div
-      class="animate-pop-in fixed min-w-[164px] rounded-2xl border p-1.5 shadow-glass backdrop-blur-2xl"
+      class="animate-pop-in fixed min-w-[164px] rounded-2xl border p-1.5 shadow-glass"
       :style="menuStyle"
       :class="
         props.isLightTheme
-          ? 'bg-white/95 border-slate-200 text-slate-800'
-          : 'bg-slate-900/92 border-white/15 text-slate-100'
+          ? 'bg-white border-slate-200 text-slate-800'
+          : 'bg-slate-900 border-white/15 text-slate-100'
       "
       @click.stop
     >

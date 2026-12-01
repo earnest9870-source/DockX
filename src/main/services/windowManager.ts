@@ -7,6 +7,7 @@ import {
   screen,
   Tray
 } from 'electron'
+import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import type { AppSettings } from '@shared/types'
@@ -118,12 +119,50 @@ export function getMainWindow(): BrowserWindow | null {
   return mainWindow
 }
 
+function loadAppIcon(): Electron.NativeImage {
+  if (cachedAppIcon && !cachedAppIcon.isEmpty()) {
+    return cachedAppIcon
+  }
+  const candidates = [
+    path.join(app.getAppPath(), 'resources', 'icon.png'),
+    path.join(__dirname, '../../resources/icon.png'),
+    path.join(process.cwd(), 'resources', 'icon.png')
+  ]
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate)) {
+        const img = nativeImage.createFromPath(candidate)
+        if (!img.isEmpty()) {
+          cachedAppIcon = img
+          return img
+        }
+      }
+    } catch {
+      // 忽略单路径加载失败并尝试下一候选路径
+    }
+  }
+  return generateDefaultPngIcon()
+}
+
+function getWindowBackgroundColor(theme?: AppSettings['theme']): string {
+  if (theme === 'light-glass') {
+    return '#f1f5f9'
+  }
+  if (theme === 'aurora') {
+    return '#0f172a'
+  }
+  return '#0d111c'
+}
+
 export function markAppQuitting(): void {
   isQuitting = true
 }
 
 export function updateRuntimeSettings(settings: AppSettings): void {
   currentSettings = settings
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setBackgroundColor(getWindowBackgroundColor(settings.theme))
+  }
 }
 
 export function showAndFocusMainWindow(): void {
@@ -202,18 +241,19 @@ export function createMainWindow(settings: AppSettings): BrowserWindow {
     minWidth: 860,
     minHeight: 580,
     frame: false,
-    transparent: true,
+    transparent: false,
     resizable: true,
     maximizable: true,
-    backgroundColor: '#00000000',
+    backgroundColor: getWindowBackgroundColor(settings.theme),
     center: true,
     show: false,
-    icon: generateDefaultPngIcon(),
+    icon: loadAppIcon(),
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true
+      sandbox: true,
+      webviewTag: true
     }
   })
 
@@ -249,7 +289,7 @@ export function createMainWindow(settings: AppSettings): BrowserWindow {
 function buildTrayMenu(): Menu {
   return Menu.buildFromTemplate([
     {
-      label: '打开工作台',
+      label: '打开 DockX',
       click: () => {
         showAndFocusMainWindow()
       }
@@ -267,7 +307,7 @@ function buildTrayMenu(): Menu {
     },
     { type: 'separator' },
     {
-      label: '退出工作台',
+      label: '退出 DockX',
       click: () => {
         isQuitting = true
         app.quit()
@@ -280,8 +320,9 @@ export function createTray(): Tray {
   if (tray) {
     tray.destroy()
   }
-  tray = new Tray(generateDefaultPngIcon())
-  tray.setToolTip('本地工作台 (Local Workbench)')
+  const trayIcon = loadAppIcon().resize({ width: 32, height: 32, quality: 'best' })
+  tray = new Tray(trayIcon)
+  tray.setToolTip('DockX')
   tray.setContextMenu(buildTrayMenu())
   tray.on('click', () => {
     toggleMainWindow()

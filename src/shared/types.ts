@@ -2,6 +2,14 @@ export type ThemeMode = 'dark-glass' | 'light-glass' | 'aurora'
 
 export type IconSizeMode = 'compact' | 'normal' | 'large'
 
+export type SearchEngineId = 'baidu' | 'google'
+
+export interface DockShortcutItem {
+  id: string
+  kind: 'app' | 'bookmark'
+  refId: string
+}
+
 export interface AppItem {
   id: string
   name: string
@@ -55,6 +63,8 @@ export interface AppSettings {
   iconSize: IconSizeMode
   windowOpacity: number
   bookmarksPath: string
+  openLinksInBuiltInBrowser: boolean
+  defaultSearchEngine: SearchEngineId
 }
 
 export interface WorkbenchData {
@@ -62,6 +72,7 @@ export interface WorkbenchData {
   apps: AppItem[]
   bookmarks: BookmarkNode[]
   presets: LaunchPreset[]
+  dockItems?: DockShortcutItem[]
   settings: AppSettings
   lastBookmarkSyncAt?: number
 }

@@ -16,6 +16,8 @@ export const IPC_CHANNELS = {
   URL_OPEN: 'url:open',
   PRESETS_SAVE: 'presets:save',
   PRESET_LAUNCH: 'preset:launch',
+  DOCK_SAVE: 'dock:save',
+  BROWSER_NEW_TAB: 'browser:new-tab',
   SETTINGS_UPDATE: 'settings:update',
   DATA_EXPORT: 'data:export',
   DATA_IMPORT: 'data:import',

@@ -73,11 +73,11 @@ function handleClick(): void {
     <!-- macOS Launchpad 3x3 毛玻璃文件夹图标 -->
     <div
       v-if="props.node.type === 'folder'"
-      class="relative grid grid-cols-3 gap-1 p-2 border shadow-icon backdrop-blur-xl transition-transform duration-150 group-hover:scale-105 group-active:scale-95"
+      class="relative grid grid-cols-3 gap-1 p-2 border shadow-icon will-change-transform transition-transform duration-150 group-hover:scale-105 group-active:scale-95"
       :class="[
         boxSizeClass,
         props.isLightTheme
-          ? 'bg-white/75 border-slate-300/80'
+          ? 'bg-white/80 border-slate-300/80'
           : 'bg-white/15 border-white/25'
       ]"
     >
@@ -121,13 +121,13 @@ function handleClick(): void {
     <!-- 单个网页书签图标 -->
     <div
       v-else
-      class="relative flex items-center justify-center border shadow-icon backdrop-blur-md transition-transform duration-150 group-hover:scale-105 group-active:scale-95"
+      class="relative flex items-center justify-center border shadow-icon will-change-transform transition-transform duration-150 group-hover:scale-105 group-active:scale-95"
       :class="[
         boxSizeClass,
         props.node.faviconUrl && !faviconFailed
           ? props.isLightTheme
-            ? 'bg-white/85 border-white'
-            : 'bg-white/12 border-white/20'
+            ? 'bg-white/90 border-white'
+            : 'bg-white/15 border-white/20'
           : `bg-gradient-to-br ${gradientClass} border-white/25`
       ]"
     >

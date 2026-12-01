@@ -4,6 +4,7 @@ import type {
   AppItem,
   AppSettings,
   BookmarkNode,
+  DockShortcutItem,
   IpcResult,
   LaunchPreset,
   LocalDirectoryEntry,
@@ -357,6 +358,21 @@ export function registerIpcHandlers(): void {
 
       const summary: PresetLaunchSummary = { total, succeeded, failedItems }
       return ok(summary)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+
+  ipcMain.handle(IPC_CHANNELS.DOCK_SAVE, async (_event, dockItems: DockShortcutItem[]) => {
+    try {
+      if (!Array.isArray(dockItems)) {
+        throw new Error('无效的底部 Dock 列表数据')
+      }
+      const next = await saveWorkbenchData((current) => ({
+        ...current,
+        dockItems
+      }))
+      return ok(next.dockItems ?? [])
     } catch (err) {
       return fail(err)
     }

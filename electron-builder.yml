@@ -1,14 +1,19 @@
 appId: com.local.workbench
-productName: Local Workbench
+productName: DockX
 directories:
   buildResources: build
 files:
   - 'out/**/*'
   - 'package.json'
+  - 'resources/**/*'
 win:
+  icon: build/icon.ico
   target:
     - nsis
     - portable
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico

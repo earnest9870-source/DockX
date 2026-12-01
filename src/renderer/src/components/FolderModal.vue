@@ -74,15 +74,15 @@ function jumpToBreadcrumb(index: number): void {
 <template>
   <div
     v-if="currentFolder"
-    class="fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-6 backdrop-blur-md"
+    class="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-6"
     @click.self="emit('close')"
   >
     <div
-      class="animate-pop-in flex max-h-[82vh] w-full max-w-4xl flex-col rounded-3xl border shadow-glass backdrop-blur-2xl"
+      class="animate-pop-in flex max-h-[82vh] w-full max-w-4xl flex-col rounded-3xl border shadow-glass"
       :class="
         props.isLightTheme
-          ? 'bg-white/85 border-slate-200 text-slate-900'
-          : 'bg-slate-900/80 border-white/15 text-white'
+          ? 'bg-white border-slate-200 text-slate-900'
+          : 'bg-slate-900 border-white/15 text-white'
       "
     >
       <!-- 顶栏面包屑与操作 -->

@@ -1,10 +1,11 @@
-import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import { IPC_CHANNELS } from '@shared/ipc'
 import type {
   AppItem,
   AppSettings,
   BookmarkNode,
   BrowserProfileInfo,
+  DockShortcutItem,
   IpcResult,
   LaunchPreset,
   LocalDirectoryEntry,
@@ -39,6 +40,8 @@ export interface WorkbenchApi {
   openUrl: (url: string) => Promise<IpcResult<boolean>>
   savePresets: (presets: LaunchPreset[]) => Promise<IpcResult<LaunchPreset[]>>
   launchPreset: (presetId: string) => Promise<IpcResult<PresetLaunchSummary>>
+  saveDockItems: (dockItems: DockShortcutItem[]) => Promise<IpcResult<DockShortcutItem[]>>
+  onBrowserNewTab: (listener: (url: string) => void) => () => void
   updateSettings: (partial: Partial<AppSettings>) => Promise<IpcResult<AppSettings>>
   exportData: () => Promise<IpcResult<string | null>>
   importData: () => Promise<IpcResult<WorkbenchData | null>>
@@ -71,6 +74,18 @@ const workbenchApi: WorkbenchApi = {
   openUrl: (url) => ipcRenderer.invoke(IPC_CHANNELS.URL_OPEN, url),
   savePresets: (presets) => ipcRenderer.invoke(IPC_CHANNELS.PRESETS_SAVE, presets),
   launchPreset: (presetId) => ipcRenderer.invoke(IPC_CHANNELS.PRESET_LAUNCH, presetId),
+  saveDockItems: (dockItems) => ipcRenderer.invoke(IPC_CHANNELS.DOCK_SAVE, dockItems),
+  onBrowserNewTab: (listener) => {
+    const handler = (_event: IpcRendererEvent, url: string): void => {
+      if (typeof url === 'string' && url.trim()) {
+        listener(url)
+      }
+    }
+    ipcRenderer.on(IPC_CHANNELS.BROWSER_NEW_TAB, handler)
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.BROWSER_NEW_TAB, handler)
+    }
+  },
   updateSettings: (partial) => ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_UPDATE, partial),
   exportData: () => ipcRenderer.invoke(IPC_CHANNELS.DATA_EXPORT),
   importData: () => ipcRenderer.invoke(IPC_CHANNELS.DATA_IMPORT),

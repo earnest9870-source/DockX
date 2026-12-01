@@ -103,15 +103,15 @@ function handleSubmit(): void {
 <template>
   <div
     v-if="props.open"
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
     @click.self="emit('close')"
   >
     <form
-      class="animate-pop-in flex max-h-[86vh] w-full max-w-2xl flex-col rounded-3xl border p-6 shadow-glass backdrop-blur-2xl"
+      class="animate-pop-in flex max-h-[86vh] w-full max-w-2xl flex-col rounded-3xl border p-6 shadow-glass"
       :class="
         props.isLightTheme
-          ? 'bg-white/95 border-slate-200 text-slate-900'
-          : 'bg-slate-900/90 border-white/15 text-white'
+          ? 'bg-white border-slate-200 text-slate-900'
+          : 'bg-slate-900 border-white/15 text-white'
       "
       @submit.prevent="handleSubmit"
     >

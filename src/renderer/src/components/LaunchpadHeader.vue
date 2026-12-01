@@ -11,6 +11,7 @@ import {
   Settings,
   X
 } from 'lucide-vue-next'
+import appIconUrl from '@/assets/app-icon.png'
 
 const props = defineProps<{
   searchQuery: string
@@ -45,18 +46,13 @@ defineExpose({ focusSearch })
   <header class="app-drag flex items-center justify-between gap-4 px-6 pt-4 pb-3">
     <!-- 左侧标识 -->
     <div class="app-no-drag flex items-center gap-2.5 min-w-[160px]">
-      <div
-        class="h-8 w-8 rounded-xl bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 shadow-icon flex items-center justify-center"
-      >
-        <div class="grid grid-cols-2 gap-1">
-          <span class="h-1.5 w-1.5 rounded-[2px] bg-white/95" />
-          <span class="h-1.5 w-1.5 rounded-[2px] bg-white/80" />
-          <span class="h-1.5 w-1.5 rounded-[2px] bg-white/80" />
-          <span class="h-1.5 w-1.5 rounded-[2px] bg-white/95" />
-        </div>
-      </div>
+      <img
+        :src="appIconUrl"
+        alt="DockX"
+        class="h-8 w-8 object-contain pointer-events-none"
+      />
       <div class="leading-tight">
-        <div class="text-sm font-semibold tracking-wide">本地工作台</div>
+        <div class="text-sm font-semibold tracking-wide">DockX</div>
         <div
           class="text-[11px]"
           :class="props.isLightTheme ? 'text-slate-500' : 'text-slate-400'"
@@ -69,10 +65,10 @@ defineExpose({ focusSearch })
     <!-- 中央 Launchpad 胶囊搜索框 -->
     <div class="app-no-drag flex-1 max-w-md">
       <div
-        class="relative flex items-center rounded-full border px-3.5 py-1.5 backdrop-blur-xl transition-all focus-within:ring-2"
+        class="relative flex items-center rounded-full border px-3.5 py-1.5 transition-colors focus-within:ring-2"
         :class="
           props.isLightTheme
-            ? 'bg-white/75 border-slate-300/80 text-slate-800 focus-within:ring-sky-400/50'
+            ? 'bg-white/85 border-slate-300/80 text-slate-800 focus-within:ring-sky-400/50'
             : 'bg-white/10 border-white/15 text-white focus-within:bg-white/15 focus-within:ring-sky-400/40'
         "
       >
@@ -116,10 +112,10 @@ defineExpose({ focusSearch })
       <button
         type="button"
         title="同步 Chrome / Edge 书签"
-        class="flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium backdrop-blur-md transition active:scale-95"
+        class="flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition active:scale-95"
         :class="
           props.isLightTheme
-            ? 'bg-white/65 border-slate-300/70 text-slate-700 hover:bg-white'
+            ? 'bg-white/75 border-slate-300/70 text-slate-700 hover:bg-white'
             : 'bg-white/10 border-white/15 text-slate-100 hover:bg-white/20'
         "
         :disabled="props.syncingBookmarks"
@@ -132,10 +128,10 @@ defineExpose({ focusSearch })
       <button
         type="button"
         title="添加本地工具"
-        class="flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-medium backdrop-blur-md transition active:scale-95"
+        class="flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition active:scale-95"
         :class="
           props.isLightTheme
-            ? 'bg-white/65 border-slate-300/70 text-slate-700 hover:bg-white'
+            ? 'bg-white/75 border-slate-300/70 text-slate-700 hover:bg-white'
             : 'bg-white/10 border-white/15 text-slate-100 hover:bg-white/20'
         "
         @click="emit('addApp')"
@@ -147,10 +143,10 @@ defineExpose({ focusSearch })
       <button
         type="button"
         title="添加网址书签"
-        class="rounded-xl border p-1.5 backdrop-blur-md transition active:scale-95"
+        class="rounded-xl border p-1.5 transition active:scale-95"
         :class="
           props.isLightTheme
-            ? 'bg-white/65 border-slate-300/70 text-slate-700 hover:bg-white'
+            ? 'bg-white/75 border-slate-300/70 text-slate-700 hover:bg-white'
             : 'bg-white/10 border-white/15 text-slate-100 hover:bg-white/20'
         "
         @click="emit('addBookmark')"
@@ -161,10 +157,10 @@ defineExpose({ focusSearch })
       <button
         type="button"
         title="工作台设置"
-        class="rounded-xl border p-1.5 backdrop-blur-md transition active:scale-95"
+        class="rounded-xl border p-1.5 transition active:scale-95"
         :class="
           props.isLightTheme
-            ? 'bg-white/65 border-slate-300/70 text-slate-700 hover:bg-white'
+            ? 'bg-white/75 border-slate-300/70 text-slate-700 hover:bg-white'
             : 'bg-white/10 border-white/15 text-slate-100 hover:bg-white/20'
         "
         @click="emit('openSettings')"

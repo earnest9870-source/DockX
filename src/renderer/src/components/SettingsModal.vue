@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { reactive, ref, watch } from 'vue'
 import { Download, Power, RefreshCw, Upload, X } from 'lucide-vue-next'
-import type { AppSettings, BrowserProfileInfo, IconSizeMode, ThemeMode } from '@shared/types'
+import type {
+  AppSettings,
+  BrowserProfileInfo,
+  IconSizeMode,
+  SearchEngineId,
+  ThemeMode
+} from '@shared/types'
 
 const props = defineProps<{
   open: boolean
@@ -14,7 +20,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: []
   saveSettings: [partial: Partial<AppSettings>]
-  previewOpacity: [value: number | null]
   syncBookmarks: [path?: string]
   detectProfiles: []
   exportData: []
@@ -77,44 +82,32 @@ const sizeOptions: Array<{ value: IconSizeMode; label: string }> = [
   { value: 'large', label: '大图标' }
 ]
 
-const opacityPresets = [50, 75, 90, 100]
-
-function clampOpacity(val: number): number {
-  if (!Number.isFinite(val)) return 100
-  return Math.min(100, Math.max(40, Math.round(val)))
-}
-
-function handleOpacityChange(val: number): void {
-  const clamped = clampOpacity(val)
-  draft.windowOpacity = clamped
-  emit('previewOpacity', clamped)
-}
+const searchEngineOptions: Array<{ value: SearchEngineId; label: string }> = [
+  { value: 'baidu', label: '百度' },
+  { value: 'google', label: 'Google' }
+]
 
 function handleClose(): void {
-  emit('previewOpacity', null)
   emit('close')
 }
 
 function submitSettings(): void {
-  const clamped = clampOpacity(draft.windowOpacity)
-  draft.windowOpacity = clamped
-  emit('previewOpacity', null)
-  emit('saveSettings', { ...draft, windowOpacity: clamped })
+  emit('saveSettings', { ...draft })
 }
 </script>
 
 <template>
   <div
     v-if="props.open"
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
     @click.self="handleClose"
   >
     <div
-      class="animate-pop-in flex max-h-[88vh] w-full max-w-xl flex-col rounded-3xl border p-6 shadow-glass backdrop-blur-2xl"
+      class="animate-pop-in flex max-h-[88vh] w-full max-w-xl flex-col rounded-3xl border p-6 shadow-glass"
       :class="
         props.isLightTheme
-          ? 'bg-white/95 border-slate-200 text-slate-900'
-          : 'bg-slate-900/90 border-white/15 text-white'
+          ? 'bg-white border-slate-200 text-slate-900'
+          : 'bg-slate-900 border-white/15 text-white'
       "
     >
       <div class="mb-4 flex items-center justify-between">
@@ -188,6 +181,45 @@ function submitSettings(): void {
           </label>
         </section>
 
+        <!-- 浏览与搜索 -->
+        <section class="space-y-3 border-t pt-4" :class="props.isLightTheme ? 'border-slate-200' : 'border-white/10'">
+          <div class="text-xs font-semibold uppercase tracking-wider opacity-60">浏览与搜索</div>
+
+          <label class="flex cursor-pointer items-center justify-between gap-4">
+            <div>
+              <div class="font-medium">网页与搜索默认在内置浏览器中打开</div>
+              <div class="text-xs opacity-65">开启后在工作台内以多标签浏览；关闭后将调用系统默认浏览器打开</div>
+            </div>
+            <input
+              v-model="draft.openLinksInBuiltInBrowser"
+              type="checkbox"
+              class="h-4 w-4 shrink-0 accent-sky-500"
+            />
+          </label>
+
+          <div class="flex items-center justify-between">
+            <span class="font-medium">默认搜索引擎</span>
+            <div class="flex gap-1.5">
+              <button
+                v-for="opt in searchEngineOptions"
+                :key="opt.value"
+                type="button"
+                class="rounded-xl border px-3 py-1.5 text-xs transition"
+                :class="
+                  draft.defaultSearchEngine === opt.value
+                    ? 'border-sky-500 bg-sky-500/20 text-sky-400 font-semibold'
+                    : props.isLightTheme
+                      ? 'border-slate-300'
+                      : 'border-white/15 opacity-75'
+                "
+                @click="draft.defaultSearchEngine = opt.value"
+              >
+                {{ opt.label }}
+              </button>
+            </div>
+          </div>
+        </section>
+
         <!-- 外观 -->
         <section class="space-y-3 border-t pt-4" :class="props.isLightTheme ? 'border-slate-200' : 'border-white/10'">
           <div class="text-xs font-semibold uppercase tracking-wider opacity-60">外观主题</div>
@@ -233,47 +265,6 @@ function submitSettings(): void {
               >
                 {{ opt.label }}
               </button>
-            </div>
-          </div>
-
-          <div class="space-y-2 pt-1">
-            <div class="flex items-center justify-between">
-              <div>
-                <div class="font-medium">背景不透明度</div>
-                <div class="text-xs opacity-65">最低限制 40%，防止窗口完全透明不可见</div>
-              </div>
-              <span class="font-mono text-xs font-semibold text-sky-400">
-                {{ draft.windowOpacity === 100 ? '100% (不透明)' : `${draft.windowOpacity}%` }}
-              </span>
-            </div>
-            <div class="flex items-center gap-3">
-              <input
-                :value="draft.windowOpacity"
-                type="range"
-                min="40"
-                max="100"
-                step="1"
-                class="flex-1 cursor-pointer accent-sky-500"
-                @input="handleOpacityChange(Number(($event.target as HTMLInputElement).value))"
-              />
-              <div class="flex gap-1">
-                <button
-                  v-for="preset in opacityPresets"
-                  :key="preset"
-                  type="button"
-                  class="rounded-lg border px-2 py-1 text-[11px] transition"
-                  :class="
-                    draft.windowOpacity === preset
-                      ? 'border-sky-500 bg-sky-500/20 text-sky-400 font-semibold'
-                      : props.isLightTheme
-                        ? 'border-slate-300'
-                        : 'border-white/15 opacity-75'
-                  "
-                  @click="handleOpacityChange(preset)"
-                >
-                  {{ preset }}%
-                </button>
-              </div>
             </div>
           </div>
         </section>

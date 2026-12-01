@@ -5,7 +5,9 @@ import type {
   AppItem,
   AppSettings,
   BookmarkNode,
+  DockShortcutItem,
   LaunchPreset,
+  SearchEngineId,
   WorkbenchData
 } from '@shared/types'
 
@@ -21,7 +23,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark-glass',
   iconSize: 'normal',
   windowOpacity: 100,
-  bookmarksPath: ''
+  bookmarksPath: '',
+  openLinksInBuiltInBrowser: true,
+  defaultSearchEngine: 'baidu'
 }
 
 export function createDefaultData(): WorkbenchData {
@@ -60,6 +64,11 @@ function normalizeSettings(raw: unknown): AppSettings {
       ? Math.min(100, Math.max(40, Math.round(raw.windowOpacity)))
       : DEFAULT_SETTINGS.windowOpacity
 
+  const defaultSearchEngine: SearchEngineId =
+    raw.defaultSearchEngine === 'baidu' || raw.defaultSearchEngine === 'google'
+      ? raw.defaultSearchEngine
+      : DEFAULT_SETTINGS.defaultSearchEngine
+
   return {
     globalShortcut:
       typeof raw.globalShortcut === 'string' && raw.globalShortcut.trim()
@@ -79,7 +88,12 @@ function normalizeSettings(raw: unknown): AppSettings {
     iconSize,
     windowOpacity,
     bookmarksPath:
-      typeof raw.bookmarksPath === 'string' ? raw.bookmarksPath : DEFAULT_SETTINGS.bookmarksPath
+      typeof raw.bookmarksPath === 'string' ? raw.bookmarksPath : DEFAULT_SETTINGS.bookmarksPath,
+    openLinksInBuiltInBrowser:
+      typeof raw.openLinksInBuiltInBrowser === 'boolean'
+        ? raw.openLinksInBuiltInBrowser
+        : DEFAULT_SETTINGS.openLinksInBuiltInBrowser,
+    defaultSearchEngine
   }
 }
 
@@ -100,11 +114,22 @@ function normalizeWorkbenchData(raw: unknown): WorkbenchData {
     ? raw.presets.filter((item): item is LaunchPreset => isObject(item) && typeof item.id === 'string' && typeof item.name === 'string')
     : []
 
+  const dockItems: DockShortcutItem[] | undefined = Array.isArray(raw.dockItems)
+    ? raw.dockItems.filter(
+        (item): item is DockShortcutItem =>
+          isObject(item) &&
+          typeof item.id === 'string' &&
+          (item.kind === 'app' || item.kind === 'bookmark') &&
+          typeof item.refId === 'string'
+      )
+    : undefined
+
   return {
     version: typeof raw.version === 'number' ? raw.version : DATA_VERSION,
     apps,
     bookmarks,
     presets,
+    dockItems,
     settings: normalizeSettings(raw.settings),
     lastBookmarkSyncAt:
       typeof raw.lastBookmarkSyncAt === 'number' ? raw.lastBookmarkSyncAt : undefined
@@ -122,6 +147,33 @@ async function writeAtomicJson(filePath: string, data: WorkbenchData): Promise<v
   await fs.promises.rename(tempPath, filePath)
 }
 
+async function tryMigrateLegacyData(targetFilePath: string): Promise<WorkbenchData | null> {
+  const legacyCandidates = [
+    path.join(app.getPath('appData'), 'Local Workbench', DATA_FILENAME),
+    path.join(app.getPath('appData'), 'local-workbench', DATA_FILENAME)
+  ]
+  const resolvedTarget = path.resolve(targetFilePath).toLowerCase()
+
+  for (const legacyPath of legacyCandidates) {
+    if (path.resolve(legacyPath).toLowerCase() === resolvedTarget) {
+      continue
+    }
+    try {
+      if (!fs.existsSync(legacyPath)) {
+        continue
+      }
+      const rawContent = await fs.promises.readFile(legacyPath, 'utf-8')
+      const parsed: unknown = JSON.parse(rawContent)
+      const migrated = normalizeWorkbenchData(parsed)
+      await writeAtomicJson(targetFilePath, migrated)
+      return migrated
+    } catch {
+      // 旧配置不可读或损坏时继续尝试下一个候选路径
+    }
+  }
+  return null
+}
+
 export async function loadWorkbenchData(): Promise<WorkbenchData> {
   const filePath = getDataFilePath()
   try {
@@ -131,6 +183,10 @@ export async function loadWorkbenchData(): Promise<WorkbenchData> {
   } catch (error) {
     const err = error as NodeJS.ErrnoException
     if (err.code === 'ENOENT') {
+      const migrated = await tryMigrateLegacyData(filePath)
+      if (migrated) {
+        return migrated
+      }
       const initial = createDefaultData()
       await writeAtomicJson(filePath, initial)
       return initial
@@ -171,8 +227,8 @@ export function saveWorkbenchData(
 export async function exportDataToFile(win: BrowserWindow | null): Promise<string | null> {
   const current = await loadWorkbenchData()
   const dialogOptions: Electron.SaveDialogOptions = {
-    title: '导出工作台配置',
-    defaultPath: `local-workbench-backup-${new Date().toISOString().slice(0, 10)}.json`,
+    title: '导出 DockX 配置',
+    defaultPath: `dockx-backup-${new Date().toISOString().slice(0, 10)}.json`,
     filters: [{ name: 'JSON 配置文件', extensions: ['json'] }]
   }
   const result = win

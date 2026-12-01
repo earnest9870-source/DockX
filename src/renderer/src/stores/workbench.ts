@@ -5,14 +5,17 @@ import type {
   AppSettings,
   BookmarkNode,
   BrowserProfileInfo,
+  DockShortcutItem,
   IpcResult,
   LaunchPreset,
   LocalDirectoryEntry,
   LocalDirectoryListing,
   LocalDirectoryPreview,
   ResolvedFileInfo,
+  SearchEngineId,
   WorkbenchData
 } from '@shared/types'
+import { findBookmarkById } from '@/utils/browser'
 
 export type WorkbenchTab = 'all' | 'apps' | 'bookmarks' | 'presets'
 
@@ -31,7 +34,9 @@ const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark-glass',
   iconSize: 'normal',
   windowOpacity: 100,
-  bookmarksPath: ''
+  bookmarksPath: '',
+  openLinksInBuiltInBrowser: true,
+  defaultSearchEngine: 'baidu'
 }
 
 function toPlain<T>(value: T): T {
@@ -55,6 +60,8 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   const directoryPreviews = ref<Record<string, LocalDirectoryPreview>>({})
   const bookmarks = ref<BookmarkNode[]>([])
   const presets = ref<LaunchPreset[]>([])
+  const dockItems = ref<DockShortcutItem[]>([])
+  const dockInitialized = ref(false)
   const settings = ref<AppSettings>({ ...DEFAULT_SETTINGS })
   const profiles = ref<BrowserProfileInfo[]>([])
   const lastBookmarkSyncAt = ref<number | undefined>(undefined)
@@ -85,8 +92,51 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     apps.value = [...data.apps].sort((a, b) => a.order - b.order)
     bookmarks.value = data.bookmarks
     presets.value = data.presets
+    if (Array.isArray(data.dockItems)) {
+      dockItems.value = data.dockItems
+      dockInitialized.value = true
+    } else {
+      dockItems.value = []
+      dockInitialized.value = false
+    }
     settings.value = { ...DEFAULT_SETTINGS, ...data.settings }
     lastBookmarkSyncAt.value = data.lastBookmarkSyncAt
+  }
+
+  async function persistDockItems(next: DockShortcutItem[]): Promise<boolean> {
+    const res = await window.workbenchApi.saveDockItems(toPlain(next))
+    if (!res.ok) {
+      pushToast('error', `保存底部 Dock 失败：${res.error}`)
+      return false
+    }
+    dockItems.value = res.data
+    dockInitialized.value = true
+    return true
+  }
+
+  async function ensureDefaultDockItems(): Promise<void> {
+    if (dockInitialized.value) {
+      return
+    }
+    const orderedApps = [
+      ...apps.value.filter((item) => item.isDirectory),
+      ...apps.value.filter((item) => !item.isDirectory)
+    ].slice(0, 5)
+    const topBookmarks = bookmarks.value.slice(0, 3)
+
+    const defaults: DockShortcutItem[] = [
+      ...orderedApps.map((item) => ({
+        id: createId('dock'),
+        kind: 'app' as const,
+        refId: item.id
+      })),
+      ...topBookmarks.map((item) => ({
+        id: createId('dock'),
+        kind: 'bookmark' as const,
+        refId: item.id
+      }))
+    ]
+    await persistDockItems(defaults)
   }
 
   async function detectProfiles(): Promise<BrowserProfileInfo[]> {
@@ -117,6 +167,10 @@ export const useWorkbenchStore = defineStore('workbench', () => {
         detected.length > 0
       ) {
         await syncBookmarks(detected[0].bookmarksPath, true)
+      }
+
+      if (!dockInitialized.value) {
+        await ensureDefaultDockItems()
       }
 
       // 自动检查并静默修复缺失图标或旧版 32x32 默认白框图标
@@ -309,8 +363,16 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     const target = apps.value.find((a) => a.id === appId)
     const next = apps.value.filter((a) => a.id !== appId)
     const ok = await persistApps(next)
-    if (ok && target) {
-      pushToast('info', `已移除「${target.name}」`)
+    if (ok) {
+      const cleanedDock = dockItems.value.filter(
+        (item) => !(item.kind === 'app' && item.refId === appId)
+      )
+      if (cleanedDock.length !== dockItems.value.length) {
+        await persistDockItems(cleanedDock)
+      }
+      if (target) {
+        pushToast('info', `已移除「${target.name}」`)
+      }
     }
   }
 
@@ -376,6 +438,8 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     }
   }
 
+  const warmedDirectories = new Set<string>()
+
   async function loadDirectoryPreviews(forceRefresh = false): Promise<void> {
     const dirPaths = apps.value.filter((item) => item.isDirectory).map((item) => item.targetPath)
     if (dirPaths.length === 0) {
@@ -387,6 +451,25 @@ export const useWorkbenchStore = defineStore('workbench', () => {
         directoryPreviews.value = {
           ...directoryPreviews.value,
           ...res.data
+        }
+        if (!forceRefresh && dirPaths.length <= 3) {
+          const toWarm = dirPaths.filter((dirPath) => !warmedDirectories.has(dirPath.toLowerCase()))
+          if (toWarm.length > 0) {
+            for (const dirPath of toWarm) {
+              warmedDirectories.add(dirPath.toLowerCase())
+            }
+            setTimeout(() => {
+              void (async () => {
+                for (const dirPath of toWarm) {
+                  try {
+                    await window.workbenchApi.listDirectory(dirPath, false)
+                  } catch {
+                    // 空闲预热失败不影响正常打开
+                  }
+                }
+              })()
+            }, 1200)
+          }
         }
       }
     } catch {
@@ -624,6 +707,12 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     const next = removeNodeFromTree(bookmarks.value, nodeId)
     const ok = await persistBookmarks(next)
     if (ok) {
+      const cleanedDock = dockItems.value.filter(
+        (item) => item.kind !== 'bookmark' || findBookmarkById(next, item.refId) !== null
+      )
+      if (cleanedDock.length !== dockItems.value.length) {
+        await persistDockItems(cleanedDock)
+      }
       pushToast('info', '已删除书签')
     }
   }
@@ -745,6 +834,129 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     return true
   }
 
+  async function setDefaultSearchEngine(engine: SearchEngineId): Promise<void> {
+    if (settings.value.defaultSearchEngine === engine) {
+      return
+    }
+    settings.value = { ...settings.value, defaultSearchEngine: engine }
+    const res = await window.workbenchApi.updateSettings({ defaultSearchEngine: engine })
+    if (res.ok) {
+      settings.value = res.data
+    }
+  }
+
+  function isPinnedToDock(kind: 'app' | 'bookmark', refId: string): boolean {
+    return dockItems.value.some((item) => item.kind === kind && item.refId === refId)
+  }
+
+  async function pinToDock(
+    kind: 'app' | 'bookmark',
+    refId: string,
+    silent = false
+  ): Promise<boolean> {
+    if (isPinnedToDock(kind, refId)) {
+      if (!silent) {
+        pushToast('info', '该快捷图标已固定在底部 Dock 中')
+      }
+      return true
+    }
+    const next: DockShortcutItem[] = [
+      ...dockItems.value,
+      { id: createId('dock'), kind, refId }
+    ]
+    const ok = await persistDockItems(next)
+    if (ok && !silent) {
+      pushToast('success', '已固定到底部 Dock')
+    }
+    return ok
+  }
+
+  async function unpinFromDock(kind: 'app' | 'bookmark', refId: string): Promise<void> {
+    const next = dockItems.value.filter(
+      (item) => !(item.kind === kind && item.refId === refId)
+    )
+    if (next.length === dockItems.value.length) {
+      return
+    }
+    const ok = await persistDockItems(next)
+    if (ok) {
+      pushToast('info', '已从底部 Dock 移除')
+    }
+  }
+
+  async function reorderDockItems(draggedId: string, targetId: string): Promise<void> {
+    if (draggedId === targetId) {
+      return
+    }
+    const list = [...dockItems.value]
+    const fromIdx = list.findIndex((item) => item.id === draggedId)
+    const toIdx = list.findIndex((item) => item.id === targetId)
+    if (fromIdx === -1 || toIdx === -1) {
+      return
+    }
+    const [moved] = list.splice(fromIdx, 1)
+    list.splice(toIdx, 0, moved)
+    await persistDockItems(list)
+  }
+
+  async function addAppsAndPinToDock(
+    filePaths: string[],
+    category = '常用工具'
+  ): Promise<void> {
+    const res = await window.workbenchApi.resolvePaths(filePaths)
+    if (!res.ok) {
+      pushToast('error', `解析拖入文件失败：${res.error}`)
+      return
+    }
+    if (res.data.length === 0) {
+      pushToast('error', '未识别到有效的可执行程序或快捷方式')
+      return
+    }
+    const existingTargets = new Map(
+      apps.value.map((a) => [a.targetPath.toLowerCase(), a.id])
+    )
+    const targetAppIds: string[] = []
+    const toResolve: ResolvedFileInfo[] = []
+
+    for (const info of res.data) {
+      const existingId = existingTargets.get(info.targetPath.toLowerCase())
+      if (existingId) {
+        targetAppIds.push(existingId)
+      } else {
+        toResolve.push(info)
+      }
+    }
+
+    if (toResolve.length > 0) {
+      await addAppsFromResolved(toResolve, category)
+      for (const info of toResolve) {
+        const created = apps.value.find(
+          (a) => a.targetPath.toLowerCase() === info.targetPath.toLowerCase()
+        )
+        if (created) {
+          targetAppIds.push(created.id)
+        }
+      }
+    }
+
+    let pinnedCount = 0
+    const nextDock = [...dockItems.value]
+    for (const appId of targetAppIds) {
+      if (!nextDock.some((item) => item.kind === 'app' && item.refId === appId)) {
+        nextDock.push({ id: createId('dock'), kind: 'app', refId: appId })
+        pinnedCount += 1
+      }
+    }
+    if (pinnedCount > 0) {
+      const ok = await persistDockItems(nextDock)
+      if (ok) {
+        pushToast('success', `已固定 ${pinnedCount} 个图标到底部 Dock`)
+      }
+    } else if (targetAppIds.length > 0) {
+      pushToast('info', '所选项目已固定在底部 Dock 中')
+    }
+  }
+
   async function exportBackup(): Promise<void> {
     const res = await window.workbenchApi.exportData()
     if (!res.ok) {
@@ -778,6 +990,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     directoryPreviews,
     bookmarks,
     presets,
+    dockItems,
     settings,
     profiles,
     lastBookmarkSyncAt,
@@ -811,6 +1024,12 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     deletePreset,
     launchPresetById,
     updateSettings,
+    setDefaultSearchEngine,
+    isPinnedToDock,
+    pinToDock,
+    unpinFromDock,
+    reorderDockItems,
+    addAppsAndPinToDock,
     exportBackup,
     importBackup
   }

@@ -152,15 +152,15 @@ function refreshCurrentDirectory(): void {
 <template>
   <div
     v-if="props.rootApp && currentCrumb"
-    class="fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-6 backdrop-blur-md"
+    class="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-6"
     @click.self="emit('close')"
   >
     <div
-      class="animate-pop-in flex max-h-[82vh] w-full max-w-4xl flex-col rounded-3xl border shadow-glass backdrop-blur-2xl"
+      class="animate-pop-in flex max-h-[82vh] w-full max-w-4xl flex-col rounded-3xl border shadow-glass"
       :class="
         props.isLightTheme
-          ? 'bg-white/85 border-slate-200 text-slate-900'
-          : 'bg-slate-900/80 border-white/15 text-white'
+          ? 'bg-white border-slate-200 text-slate-900'
+          : 'bg-slate-900 border-white/15 text-white'
       "
     >
       <!-- 顶栏面包屑与操作 -->
@@ -315,13 +315,13 @@ function refreshCurrentDirectory(): void {
             "
           >
             <div
-              class="relative flex items-center justify-center border shadow-icon backdrop-blur-md transition-transform duration-150 group-hover:scale-105 group-active:scale-95"
+              class="relative flex items-center justify-center border shadow-icon will-change-transform transition-transform duration-150 group-hover:scale-105 group-active:scale-95"
               :class="[
                 boxSizeClass,
                 entry.iconDataUrl
                   ? props.isLightTheme
-                    ? 'bg-white/85 border-white/90'
-                    : 'bg-white/12 border-white/20'
+                    ? 'bg-white/90 border-white/95'
+                    : 'bg-white/15 border-white/20'
                   : entry.isDirectory
                     ? 'bg-gradient-to-br from-amber-400 to-orange-500 border-white/25'
                     : `bg-gradient-to-br ${getGradientBySeed(entry.name)} border-white/25`
@@ -332,7 +332,7 @@ function refreshCurrentDirectory(): void {
                 :src="entry.iconDataUrl"
                 :alt="entry.name"
                 :class="imgSizeClass"
-                class="object-contain pointer-events-none drop-shadow-md"
+                class="object-contain pointer-events-none"
               />
               <Folder
                 v-else-if="entry.isDirectory"

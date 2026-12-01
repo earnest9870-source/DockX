@@ -79,11 +79,11 @@ function handleClick(): void {
     <!-- macOS Launchpad 3x3 毛玻璃本地文件夹图标 -->
     <div
       v-if="props.app.isDirectory"
-      class="relative grid grid-cols-3 gap-1 p-2 border shadow-icon backdrop-blur-xl transition-transform duration-150 group-hover:scale-105 group-active:scale-95"
+      class="relative grid grid-cols-3 gap-1 p-2 border shadow-icon will-change-transform transition-transform duration-150 group-hover:scale-105 group-active:scale-95"
       :class="[
         boxSizeClass,
         props.isLightTheme
-          ? 'bg-white/75 border-slate-300/80'
+          ? 'bg-white/80 border-slate-300/80'
           : 'bg-white/15 border-white/25'
       ]"
     >
@@ -127,13 +127,13 @@ function handleClick(): void {
     <!-- 普通本地应用 / 快捷方式图标 -->
     <div
       v-else
-      class="relative flex items-center justify-center border shadow-icon backdrop-blur-md transition-transform duration-150 group-hover:scale-105 group-active:scale-95"
+      class="relative flex items-center justify-center border shadow-icon will-change-transform transition-transform duration-150 group-hover:scale-105 group-active:scale-95"
       :class="[
         boxSizeClass,
         props.app.iconDataUrl
           ? props.isLightTheme
-            ? 'bg-white/85 border-white/90'
-            : 'bg-white/12 border-white/20'
+            ? 'bg-white/90 border-white/95'
+            : 'bg-white/15 border-white/20'
           : `bg-gradient-to-br ${gradientClass} border-white/25`
       ]"
     >
@@ -142,7 +142,7 @@ function handleClick(): void {
         :src="props.app.iconDataUrl"
         :alt="props.app.name"
         :class="imgSizeClass"
-        class="object-contain pointer-events-none drop-shadow-md"
+        class="object-contain pointer-events-none"
       />
       <span v-else class="text-2xl font-bold text-white drop-shadow">
         {{ monogram }}
