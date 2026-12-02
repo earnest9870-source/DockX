@@ -8,6 +8,22 @@ A **macOS-style minimalist Windows desktop workbench & tabbed lightweight browse
 
 ---
 
+## Download (Windows)
+
+Download the latest pre-built `.exe` packages directly from Releases:
+
+- **GitHub Releases (Latest)**: https://github.com/earnest9870-source/DockX/releases/latest
+- **Gitee Releases (China Mirror)**: https://gitee.com/qym-studio/DockX/releases
+
+| Package | Type | Description |
+| --- | --- | --- |
+| `DockX Setup <version>.exe` | **Installer (Recommended)** | Standard Windows installer with custom install directory and in-app auto-updates. |
+| `DockX <version>.exe` | **Portable** | Standalone executable—no installation required, double-click to run. |
+
+> **Note**: Since this open-source project is not signed with a commercial code-signing certificate, Windows SmartScreen may show a warning on first launch—click **More info → Run anyway** to proceed.
+
+---
+
 ## Preview
 
 ### 1. Minimalist Home (Centered Search & Floating macOS Dock)

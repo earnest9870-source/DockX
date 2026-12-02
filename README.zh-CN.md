@@ -8,6 +8,22 @@
 
 ---
 
+## 下载安装（Windows）
+
+可直接前往发行版页面下载最新打包好的 `.exe` 安装包或便携版：
+
+- **GitHub Releases（最新版）**：https://github.com/earnest9870-source/DockX/releases/latest
+- **Gitee 发行版（国内加速）**：https://gitee.com/qym-studio/DockX/releases
+
+| 文件名 | 版本类型 | 说明 |
+| --- | --- | --- |
+| `DockX Setup <版本号>.exe` | **安装版（推荐）** | 标准 Windows 安装向导，支持自定义安装目录及后续应用内自动更新。 |
+| `DockX <版本号>.exe` | **绿色便携版** | 免安装单文件版本，下载后双击即可直接使用。 |
+
+> **提示**：开源软件暂未购买商业代码签名证书，首次运行如遇 Windows Defender SmartScreen 提示，点击「**更多信息 → 仍要运行**」即可正常使用。
+
+---
+
 ## 界面预览
 
 ### 1. 极简桌面首页（居中搜索引擎与底部 macOS 悬浮 Dock）
